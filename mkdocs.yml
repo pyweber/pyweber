@@ -43,6 +43,7 @@ nav:
   - Guides:
     - Components: guides/components.md
     - File streaming: guides/file-streaming.md
+    - HTTP streaming: guides/http-streaming.md
     - Routing (path & query): guides/routing-advanced.md
     - Authentication: guides/authentication.md
     - Database: guides/database.md

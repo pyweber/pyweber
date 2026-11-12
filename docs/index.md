@@ -31,6 +31,7 @@ Practical topics not covered in the API reference:
 | [Reactivity](guides/reactivity.md) | `e.update()`, sessions, TemplateDiff, **Template Handoff** |
 | [Components](guides/components.md) | Inputs, forms, icons |
 | [File streaming](guides/file-streaming.md) | Large uploads via WebSocket |
+| [HTTP streaming](guides/http-streaming.md) | NDJSON / SSE API responses over ASGI *(Added in 1.9)* |
 | [Routing advanced](guides/routing-advanced.md) | Query params, **multi-method routes**, 405, OpenAPI |
 | [Authentication](guides/authentication.md) | Login cookie, RBAC, SQLAlchemy User example *(Added in 1.5)* |
 | [Database](guides/database.md) | Optional SQLAlchemy 2 + Alembic (`pyweber[db]`) *(Added in 1.6)* |

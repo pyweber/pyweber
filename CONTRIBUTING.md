@@ -133,16 +133,31 @@ Feature requests are welcome! Please provide:
 
 ## Release Process
 
-For maintainers:
+For maintainers. Publishing to PyPI is automated by [`.github/workflows/publish.yml`](.github/workflows/publish.yml) via **Trusted Publishing** (OIDC) — no API token in GitHub Secrets.
 
-1. Update version in `pyproject.toml`
-2. Update CHANGELOG.md
-3. Create a new release on GitHub
-4. Publish to PyPI:
-   ```bash
-   python -m build
-   twine upload dist/*
-   ```
+### One-time setup
+
+1. On [PyPI → pyweber → Publishing](https://pypi.org/manage/project/pyweber/settings/publishing/), add a trusted publisher:
+   - **Owner:** `pyweber`
+   - **Repository:** `pyweber`
+   - **Workflow name:** `publish.yml`
+   - **Environment name:** `pypi`
+2. On GitHub → **Settings → Environments**, create an environment named `pypi` (optional: require reviewers before deploy).
+
+### Each release
+
+1. Bump `version` in `pyproject.toml` and update `CHANGELOG.md` / `docs/changelog.md`.
+2. Merge to `master`.
+3. Create a **GitHub Release** whose tag matches the version (e.g. `v1.9.0`). Publishing the release starts the workflow: tests run, then the wheel/sdist are uploaded to PyPI.
+4. You can also run **Actions → Publish to PyPI → Run workflow** (`workflow_dispatch`) for a manual publish of the current `master` tip — still uses the version in `pyproject.toml`.
+
+### Manual fallback (local)
+
+```bash
+python -m pip install build twine
+python -m build
+twine upload dist/*
+```
 
 ## License
 

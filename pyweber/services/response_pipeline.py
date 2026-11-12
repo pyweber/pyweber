@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 from pyweber.models.rate_limit import get_rate_limiter, rate_limit_enabled
 from pyweber.models.request import Request
 from pyweber.models.response import DEFAULT_CACHE_CONTROL, Response
+from pyweber.models.streaming import StreamingResponse, is_streaming_response
 from pyweber.utils.security import (
     CSRF_COOKIE_NAME,
     CSRF_FORM_FIELD,
@@ -35,7 +36,13 @@ class ResponsePipeline:
     def __init__(self, app: Pyweber):
         self.app = app
 
-    def finalize(self, request: Request, response: Response) -> Response:
+    def finalize(
+        self,
+        request: Request,
+        response: Response | StreamingResponse,
+    ) -> Response | StreamingResponse:
+        if is_streaming_response(response):
+            return response
         return self.apply_gzip(request, response)
 
     def enforce_rate_limit(self, request: Request) -> Response | None:
@@ -59,6 +66,9 @@ class ResponsePipeline:
 
     def apply_static_etag(self, request: Request, response: Response, template_result) -> Response:
         import hashlib
+
+        if is_streaming_response(response):
+            return response
 
         if response.status_code != 200:
             return response
@@ -100,6 +110,9 @@ class ResponsePipeline:
     def apply_gzip(self, request: Request, response: Response) -> Response:
         import gzip as gzip_mod
         from pyweber.config.config import config as app_config
+
+        if is_streaming_response(response):
+            return response
 
         enabled = os.environ.get('PYWEBER_GZIP_ENABLED')
         if enabled is not None:
@@ -171,7 +184,20 @@ class ResponsePipeline:
             if isinstance(body, dict):
                 body_token = body.get(CSRF_FORM_FIELD)
         except Exception:
-            body_token = None
+            pass
+        if not body_token:
+            # Multipart parsers can reject an otherwise valid upload before the
+            # application has a chance to read it. The CSRF field is simple text,
+            # so recover it directly from the raw multipart body here.
+            raw = request.raw_body
+            if isinstance(raw, str):
+                raw = raw.encode()
+            raw = raw or b''
+            field = raw.lower().find(b'name="_csrf"')
+            chunk = raw[field:] if field >= 0 else b''
+            separator = b'\r\n\r\n' if b'\r\n\r\n' in chunk else b'\n\n'
+            if separator in chunk:
+                body_token = chunk.split(separator, 1)[1].splitlines()[0].decode('utf-8', 'ignore')
 
         token = header_token or body_token
         cookie_token = request.cookies.get(CSRF_COOKIE_NAME)

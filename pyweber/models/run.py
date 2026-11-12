@@ -1,8 +1,10 @@
+import asyncio
+import os
 from typing import TYPE_CHECKING, Callable, Any
+
 from pyweber.models.create_app import CreateApp, CreatApp
 from pyweber.models.request import Request, ClientInfo
 from pyweber.connection.websocket import WebsocketManager
-import os
 
 if TYPE_CHECKING:
     from pyweber.pyweber.pyweber import Pyweber
@@ -177,7 +179,56 @@ async def run_as_asgi(scope, receive, send, app: 'Pyweber', target: Callable = N
             'headers': headers
         })
 
+        from pyweber.models.streaming import is_streaming_response
+
+        if is_streaming_response(response):
+            await _send_streaming_body(response, receive, send)
+        else:
+            await send({
+                'type': 'http.response.body',
+                'body': response.response_content
+            })
+
+
+async def _send_streaming_body(response, receive, send):
+    """Send StreamingResponse chunks; cancel the iterator on client disconnect."""
+
+    async def watch_disconnect():
+        while True:
+            message = await receive()
+            if message.get('type') == 'http.disconnect':
+                return
+
+    async def pump_body():
+        async for chunk in response.aiter_bytes():
+            await send({
+                'type': 'http.response.body',
+                'body': chunk,
+                'more_body': True,
+            })
         await send({
             'type': 'http.response.body',
-            'body': response.response_content
+            'body': b'',
+            'more_body': False,
         })
+
+    body_task = asyncio.create_task(pump_body())
+    disconnect_task = asyncio.create_task(watch_disconnect())
+    done, pending = await asyncio.wait(
+        {body_task, disconnect_task},
+        return_when=asyncio.FIRST_COMPLETED,
+    )
+    for task in pending:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+    if body_task.cancelled():
+        await response.aclose()
+        return
+
+    exc = body_task.exception()
+    if exc is not None:
+        raise exc

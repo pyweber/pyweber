@@ -20,6 +20,7 @@ from .core.window import window
 
 # pyweber models
 from .models.response import Response
+from .models.streaming import StreamingResponse, is_streaming_response
 from .models.routes import (
     Route,
     RedirectRoute
@@ -199,6 +200,8 @@ __all__ = [
     'AdaptiveController',
     'StreamStats',
     'Response',
+    'StreamingResponse',
+    'is_streaming_response',
     'TemplateEvents',
     'WindowEvents',
     'EventHandler',

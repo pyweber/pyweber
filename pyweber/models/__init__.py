@@ -1,5 +1,6 @@
 from .request import Request
 from .response import Response
+from .streaming import StreamingResponse, is_streaming_response
 from .run import run, run_as_asgi
 from .routes import Route, RedirectRoute
 from .file import File
@@ -31,6 +32,8 @@ __all__ = [
     'FieldStorage',
     'Field',
     'Response',
+    'StreamingResponse',
+    'is_streaming_response',
     'RedirectRoute',
     'Route',
     'run',

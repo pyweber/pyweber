@@ -228,16 +228,24 @@ class MiddlewareManager:
                 content=response
             )
 
-        if isinstance(resp, Response):
+        from pyweber.models.streaming import is_streaming_response
+
+        if isinstance(resp, Response) or is_streaming_response(resp):
             # after_request: None keeps previous response (tolerant)
-            if response is not None and not isinstance(response, Response):
+            if response is not None and not (
+                isinstance(response, Response) or is_streaming_response(response)
+            ):
                 raise TypeError(
-                    f'All after request middleware need return Response instances, '
-                    f'but got {type(response).__name__}'
+                    f'All after request middleware need return Response or '
+                    f'StreamingResponse instances, but got {type(response).__name__}'
                 )
 
             return MiddlewareResult(
-                content=response if isinstance(response, Response) else resp,
+                content=(
+                    response
+                    if isinstance(response, Response) or is_streaming_response(response)
+                    else resp
+                ),
                 status_code=resp.status_code,
                 process_response=None
             )

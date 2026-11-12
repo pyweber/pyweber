@@ -15,6 +15,7 @@ from pyweber.utils.async_utils import async_timeout
 from pyweber.utils.utils import Colors, PrintLine
 from pyweber.utils.security import assert_runtime_binding, decode_cookie_value, get_max_body_size
 from pyweber.models.request import Request, ClientInfo
+from pyweber.models.streaming import STREAMING_UNSUPPORTED_MSG, is_streaming_response
 from pyweber.connection.websocket import WebsocketUpgrade, WebsocketServer
 from pyweber.connection.selector import IOSelector
 from pyweber.utils.types import ContentTypes, HTTPStatusCode
@@ -141,6 +142,8 @@ class HttpServer:
             )
 
             response = await self.app.get_response(request)
+            if is_streaming_response(response):
+                raise RuntimeError(STREAMING_UNSUPPORTED_MSG)
             await self.send_data(client, response.build_response)
 
         except TypeError:
@@ -263,6 +266,8 @@ class HttpServer:
             )
 
             response = await self.app.get_response(request)
+            if is_streaming_response(response):
+                raise RuntimeError(STREAMING_UNSUPPORTED_MSG)
             client.sendall(response.build_response)
 
         except TypeError:

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Union
 from pyweber.core.element import Element
 from pyweber.core.template import Template
 from pyweber.models.response import Response
+from pyweber.models.streaming import StreamingResponse, is_streaming_response
 from pyweber.utils.types import ContentTypes
 
 if TYPE_CHECKING:
@@ -26,7 +27,7 @@ class TemplateService:
             return False
 
         template = template_result.template
-        if isinstance(template, (dict, list, set, Response)):
+        if isinstance(template, (dict, list, set, Response, StreamingResponse)):
             return False
         if isinstance(template, Template) and not template.include_uuid:
             return False
@@ -39,7 +40,7 @@ class TemplateService:
         template: Union[Template, Element, str],
         title: str = None,
     ) -> Template:
-        if isinstance(template, Response):
+        if isinstance(template, Response) or is_streaming_response(template):
             raise TypeError('Response cannot be converted to Template for handoff')
         if isinstance(template, Template):
             return template
@@ -103,7 +104,7 @@ class TemplateService:
             return self._process_json_object(template=template)
         if isinstance(template, bytes):
             return self._process_byte_object(data=template, content_type=content_type)
-        if isinstance(template, Response):
+        if isinstance(template, Response) or is_streaming_response(template):
             return template
         return self._process_string_object(
             data=template,

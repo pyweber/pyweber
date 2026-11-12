@@ -6,6 +6,12 @@ Feature pages also use **Added in X.Y** tips — see [Doc conventions](guides/do
 
 ---
 
+## 1.9.0 — 2026-11-12
+
+### New
+
+- **`StreamingResponse`** — stream NDJSON, Server-Sent Events (`StreamingResponse.sse`), or raw bytes from API routes over ASGI. Disconnect cancels the generator. Requires uvicorn (or another ASGI server); the built-in HTTP server does not stream ([guide](guides/http-streaming.md))
+
 ## 1.8.5 — 2026-10-22
 
 ### Security

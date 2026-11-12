@@ -13,6 +13,7 @@ from pyweber.core.element import Element
 from pyweber.core.template import Template
 from pyweber.models.request import Request
 from pyweber.models.response import Response
+from pyweber.models.streaming import StreamingResponse, is_streaming_response
 from pyweber.utils.types import ContentTypes, StaticFilePath, HTTPStatusCode
 from pyweber.core.window import window
 from pyweber.connection.websocket import WebsocketManager
@@ -277,9 +278,11 @@ class Pyweber(
 
             if self.get_onion_middlewares:
                 result = await self.run_onion(request, produce_response)
-                if isinstance(result, Response):
+                if isinstance(result, Response) or is_streaming_response(result):
                     return self._finalize_response(request, result)
-                if hasattr(result, 'content') and isinstance(result.content, Response):
+                if hasattr(result, 'content') and (
+                    isinstance(result.content, Response) or is_streaming_response(result.content)
+                ):
                     return self._finalize_response(request, result.content)
 
             return await produce_response()
@@ -298,7 +301,11 @@ class Pyweber(
             reset_route_visit_tracking(visit_token)
             reset_cookie_manager(cookie_token)
 
-    def _finalize_response(self, request: Request, response: Response) -> Response:
+    def _finalize_response(
+        self,
+        request: Request,
+        response: Response | StreamingResponse,
+    ) -> Response | StreamingResponse:
         return self._pipeline.finalize(request, response)
 
     async def _produce_response(self, request: Request) -> Response:
@@ -356,6 +363,23 @@ class Pyweber(
                 title=title,
                 process_response=template_result.process_response
             )
+
+        if is_streaming_response(content_result):
+            response = content_result
+            if getattr(template_result, 'response_headers', None):
+                for key, value in template_result.response_headers.items():
+                    response.set_header(key, value)
+            if self.cookies:
+                response.set_header(
+                    'Set-Cookie',
+                    {**self.cookies, **(response.cookies or {})},
+                )
+            after_request_response = await self.process_middleware(
+                resp=response,
+                middlewares=self.get_after_request_middlewares,
+            )
+            final = after_request_response.content if after_request_response else response
+            return self._finalize_response(request, final)
 
         response = Response(
             request=request,
@@ -782,10 +806,11 @@ class Pyweber(
         if isinstance(template, Template) and template.status_code not in (None, 200):
             state_result.status_code = template.status_code
 
-        if isinstance(template, Response):
+        if isinstance(template, Response) or is_streaming_response(template):
+            response_type = str(getattr(template, 'response_type', '') or '')
             return TemplateResult(
                 status_code=template.status_code,
-                content_type=ContentTypes.json if 'json' in str(template.response_type) else ContentTypes.html,
+                content_type=ContentTypes.json if 'json' in response_type else ContentTypes.html,
                 redirect_path=state_result.redirect_path,
                 process_response=False,
                 template=template,

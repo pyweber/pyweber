@@ -1,5 +1,11 @@
 # PyWeber Changelog
 
+## [1.9.0] - 2026-11-12
+
+### Added
+
+- **`StreamingResponse`** — stream NDJSON, SSE (`StreamingResponse.sse`), or raw chunks over ASGI without buffering the full body. Gzip/ETag are skipped; client disconnect cancels the iterator. The built-in `HttpServer` rejects streaming with a clear error (use uvicorn). See [HTTP streaming](docs/guides/http-streaming.md).
+
 ## [1.8.5] - 2026-10-22
 
 ### Security
