@@ -99,6 +99,84 @@ class TestContentTypeCharset:
         assert request.is_media('application/json', ContentTypes.json)
         assert request.body == {'a': 1}
 
+
+class TestJsonBodyEmptyAndInvalid:
+    def _json_request(self, body: bytes | None, method: str = 'GET') -> Request:
+        headers = (
+            f'{method} /api/v1/sistema/configuracao HTTP/1.1\r\n'
+            'Host: localhost\r\n'
+            'Content-Type: application/json\r\n\r\n'
+        )
+        return Request(
+            headers=headers,
+            body=body,
+            client_info=ClientInfo(host='127.0.0.1', port=0),
+        )
+
+    def test_empty_json_body_becomes_empty_dict(self):
+        assert self._json_request(b'').body == {}
+
+    def test_whitespace_json_body_becomes_empty_dict(self):
+        assert self._json_request(b'   \n').body == {}
+
+    def test_none_json_body_becomes_empty_dict(self):
+        assert self._json_request(None).body == {}
+
+    def test_json_null_becomes_empty_dict(self):
+        assert self._json_request(b'null', method='POST').body == {}
+
+    def test_invalid_json_raises_parameter_conversion_error(self):
+        from pyweber.utils.exceptions import ParameterConversionError
+
+        with pytest.raises(ParameterConversionError, match='body'):
+            _ = self._json_request(b'{not-json', method='POST').body
+
+    def test_json_array_raises_parameter_conversion_error(self):
+        from pyweber.utils.exceptions import ParameterConversionError
+
+        with pytest.raises(ParameterConversionError, match='body'):
+            _ = self._json_request(b'[1, 2]', method='POST').body
+
+    @pytest.mark.asyncio
+    async def test_get_with_json_content_type_and_empty_body_does_not_500(self):
+        from pyweber.pyweber.pyweber import Pyweber
+
+        app = Pyweber()
+
+        @app.route('/api/v1/sistema/configuracao', methods=['GET'])
+        def config(**kwargs):
+            return {'ok': True}
+
+        request = self._json_request(b'')
+        response = await app.get_response(request)
+        assert response.status_code == 200
+        assert b'"ok"' in response.response_content
+
+    @pytest.mark.asyncio
+    async def test_invalid_json_returns_400(self):
+        from pyweber.pyweber.pyweber import Pyweber
+
+        app = Pyweber()
+
+        @app.route('/api/data', methods=['POST'])
+        def data(**kwargs):
+            return {'ok': True}
+
+        request = self._json_request(b'{bad', method='POST')
+        # path in helper is configuracao — register matching route via full request
+        request = Request(
+            headers=(
+                'POST /api/data HTTP/1.1\r\n'
+                'Host: localhost\r\n'
+                'Content-Type: application/json\r\n\r\n'
+            ),
+            body=b'{bad',
+            client_info=ClientInfo(host='127.0.0.1', port=0),
+        )
+        response = await app.get_response(request)
+        assert response.status_code == 400
+        assert b'detail' in response.response_content
+
     @pytest.mark.asyncio
     async def test_csrf_post_with_charset_content_type(self, monkeypatch):
         monkeypatch.setenv('PYWEBER_CSRF_ENABLED', 'true')

@@ -6,6 +6,12 @@ Feature pages also use **Added in X.Y** tips — see [Doc conventions](guides/do
 
 ---
 
+## 1.9.1 — 2026-11-30
+
+### Fixed
+
+- Empty `application/json` bodies (and JSON `null`) are treated as `{}`, so GET/API calls that send the JSON content type without a payload no longer return 500. Invalid JSON returns 400.
+
 ## 1.9.0 — 2026-11-12
 
 ### New

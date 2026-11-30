@@ -4,6 +4,7 @@ from typing import Union
 from urllib.parse import parse_qs
 from dataclasses import dataclass
 
+from pyweber.utils.exceptions import ParameterConversionError
 from pyweber.utils.security import decode_cookie_value
 from pyweber.utils.types import ContentTypes
 from pyweber.models.field_storage import FieldStorage
@@ -180,7 +181,7 @@ class Request:
     @property
     def body(self) -> Union[dict[str, Union[list[File], str]]]:
         if self.is_media(ContentTypes.json):
-            return json.loads(self.__raw_body)
+            return self._parse_json_body()
         if self.is_media(ContentTypes.form_encode):
             raw = self.__raw_body
             if isinstance(raw, bytes):
@@ -211,6 +212,38 @@ class Request:
 
     @property
     def full_path(self): return self.first_line.split(' ', 2)[1].strip()
+
+    def _parse_json_body(self) -> dict:
+        """Parse JSON body. Empty / whitespace-only bodies become ``{}``.
+
+        Clients often send ``Content-Type: application/json`` on GET (or POST
+        with no payload). Treating that as an empty object avoids a 500 from
+        ``json.loads`` when the framework merges ``request.body`` into kwargs.
+        Malformed JSON raises ``ParameterConversionError`` (HTTP 400).
+        """
+        raw = self.__raw_body
+        if raw is None:
+            return {}
+        if isinstance(raw, bytes):
+            text = raw.decode('utf-8').strip()
+        else:
+            text = str(raw).strip()
+        if not text:
+            return {}
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise ParameterConversionError(
+                'body', text[:80], 'JSON object', cause=exc
+            ) from exc
+        # ``null`` cannot be spread into route kwargs; treat like missing body.
+        if data is None:
+            return {}
+        if not isinstance(data, dict):
+            raise ParameterConversionError(
+                'body', type(data).__name__, 'JSON object'
+            )
+        return data
 
     def __parse_form_data(self):
         fs = FieldStorage(self.content_type, callbacks=self.__raw_body)

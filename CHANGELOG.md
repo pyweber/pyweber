@@ -1,5 +1,11 @@
 # PyWeber Changelog
 
+## [1.9.1] - 2026-11-30
+
+### Fixed
+
+- **`Content-Type: application/json` with an empty body no longer 500s** — `request.body` treats empty / whitespace / JSON `null` as `{}` (common on GET with a JSON content type). Malformed JSON or a non-object body returns HTTP 400 instead of crashing in `_process_templates`.
+
 ## [1.9.0] - 2026-11-12
 
 ### Added
