@@ -6,6 +6,14 @@ Feature pages also use **Added in X.Y** tips — see [Doc conventions](guides/do
 
 ---
 
+## 1.9.2 — 2026-12-14
+
+### New
+
+- **Desktop applications** — `pyweber build` packages a project so it can open on Windows, macOS or Linux without a separate Python install. Local mode serves the app on the computer; a configured URL opens the published app. `pyweber desktop` opens the preview window. See [Desktop applications](guides/desktop.md).
+- Optional extras: `pyweber[desktop]`, `pyweber[build]`, `pyweber[build-native]`.
+- Packaged modules are compiled, and startup checks an integrity manifest. `--installer` produces a per-user Windows setup program.
+
 ## 1.9.1 — 2026-11-30
 
 ### Fixed

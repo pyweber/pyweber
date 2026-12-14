@@ -49,6 +49,7 @@ nav:
     - Database: guides/database.md
     - Session backends: guides/session-backends.md
     - Deployment: guides/deployment.md
+    - Desktop applications: guides/desktop.md
     - Deprecations: guides/deprecations.md
     - Doc conventions: guides/doc-conventions.md
 

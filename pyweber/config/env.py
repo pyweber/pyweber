@@ -79,6 +79,15 @@ def dotenv_candidates(config_file: Path | str | None = None) -> list[Path]:
         add(cfg.parent / '.env')
         add(cfg.parent.parent / '.env')
     add(Path.cwd() / '.env')
+    try:
+        from pyweber.packaging.paths import packaged_runtime, resource_root, user_data_dir
+
+        if packaged_runtime():
+            add(resource_root() / '.env')
+            add(resource_root() / '.pyweber' / '.env')
+            add(user_data_dir() / '.env')
+    except Exception:
+        pass
     explicit = os.environ.get('PYWEBER_ENV_FILE')
     if explicit:
         add(Path(explicit))

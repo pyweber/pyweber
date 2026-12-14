@@ -154,6 +154,36 @@ pyweber db downgrade -1
 
 See [Database guide](guides/database.md).
 
+## Desktop build
+
+!!! tip "Added in 1.9.2"
+    Package a project as a desktop application for the current operating system.
+
+```bash
+pip install "pyweber[desktop,build]"
+pyweber desktop
+pyweber build --project-name MinhaApp
+pyweber build --url https://app.exemplo.com
+pyweber build --protect native
+pyweber build --browser
+pyweber build --installer
+```
+
+| Option | Purpose |
+|--------|---------|
+| `--project-name` | Name of the generated application |
+| `--entry` | Entry file, default `main.py` |
+| `--url` | Open this `https` address instead of the local server |
+| `--protect` | `bytecode` (default) or `native` |
+| `--browser` | Open the system browser |
+| `--window` | Force the native window |
+| `--onefile` | Produce a single executable |
+| `--installer` | Also write a per-user Windows installer |
+
+`pyweber desktop` accepts `--file`, `--url`, `--browser` and `--project-name`.
+
+See [Desktop applications](guides/desktop.md) for local mode, remote URLs, protection and platform output.
+
 ## Dependency Management
 
 ### Install Requirements
@@ -194,6 +224,17 @@ port = 8801
 
 [requirements]
 packages = ["requests", "pillow"]
+
+[build]
+name = "My PyWeber App"
+entry = "main.py"
+mode = "local"
+url = ""
+window = true
+icon = "src/assets/favicon.ico"
+include = ["templates", "src", ".pyweber"]
+protect = "bytecode"
+onefile = false
 ```
 
 ## Configuration Types

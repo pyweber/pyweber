@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyweber"
-version = "1.9.1"
+version = "1.9.2"
 description = "A lightweight Python framework for building and managing web applications."
 readme = "README.md"
 authors = [{ name = "Pyweber Limitada", email = "pypi.dev@gmail.com" }]
@@ -37,6 +37,9 @@ db-pg = ["asyncpg>=0.29"]
 db-mysql = ["aiomysql>=0.2"]
 db-mssql = ["aioodbc>=0.5"]
 redis = ["redis[hiredis]>=8.1.0"]
+desktop = ["pywebview>=5.0", "pywebview[qt]>=5.0; sys_platform == 'linux'"]
+build = ["pyinstaller>=6.0", "pywebview>=5.0", "pywebview[qt]>=5.0; sys_platform == 'linux'"]
+build-native = ["nuitka>=2.0", "pyinstaller>=6.0", "pywebview>=5.0"]
 
 [tool.setuptools.package-data]
 pyweber = ["static/**/*", "admin/**/*"]

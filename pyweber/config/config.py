@@ -108,16 +108,34 @@ class PyweberConfig:
         self.save()
     
     def save(self):
-        with open(self.path, 'w', encoding='utf-8', newline='\n') as file:
+        target = Path(self.path)
+        from pyweber.packaging.paths import is_frozen, user_data_dir
+
+        if is_frozen():
+            target = user_data_dir() / '.pyweber' / self.__name
+            target.parent.mkdir(parents=True, exist_ok=True)
+        with open(target, 'w', encoding='utf-8', newline='\n') as file:
             toml.dump(self.__config, file)
     
     def show(self):
         import pprint
         pprint.pprint(self.config)
     
+    def reload(self):
+        """Reload defaults and the config file after the resource root changes."""
+        self.__config = self.__defaults.copy()
+        self.__load_from_file()
+
     def __load_from_file(self):
         load_dotenv(Path(self.__path, self.__name))
         path = Path(self.__path, self.__name)
+        if not path.is_file():
+            from pyweber.packaging.paths import packaged_runtime, resource_root
+
+            if packaged_runtime():
+                bundled = resource_root() / self.__path / self.__name
+                if bundled.is_file():
+                    path = bundled
         try:
             file_config = toml.loads(decode_config_bytes(path.read_bytes()))
             self.__merge_configs(target=self.__config, source=file_config)

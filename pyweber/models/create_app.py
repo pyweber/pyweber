@@ -76,14 +76,26 @@ class CreateApp:
         self.__target = target
     
     @property
-    def project_path(self): return Path(os.path.abspath(sys.argv[0])).parent
+    def project_path(self):
+        from pyweber.packaging.paths import packaged_runtime, resource_root
+
+        if packaged_runtime():
+            return resource_root()
+        return Path(os.path.abspath(sys.argv[0])).parent
     
     def environ_vars(self, variable: str, /, default = None):
         return os.environ.get(variable, default=default)
     
+    def _reload_enabled(self) -> bool:
+        from pyweber.packaging.paths import is_frozen
+
+        if is_frozen() or os.environ.get('PYWEBER_DESKTOP') == '1':
+            return False
+        return self.__reload_mode in [True, 'True', 'true', 1, '1']
+
     def run(self):
         self.load_target()
-        if self.__reload_mode in [True, 'True', 'true', 1, '1']:
+        if self._reload_enabled():
             Thread(target=self.reload_server.start, daemon=True).start()
         
         self.http_server.run(
@@ -96,7 +108,10 @@ class CreateApp:
         )
     
     @property
-    def main_module(cls):
+    def main_module(self):
+        entry = os.environ.get('PYWEBER_ENTRY_MODULE')
+        if entry:
+            return entry
         return os.path.basename(os.path.abspath(sys.argv[0])).split('.')[0]
 
     def _entry_as_main(self):
@@ -125,11 +140,17 @@ class CreateApp:
             return sys.modules[name]
 
         if name not in sys.modules:
+            from pyweber.packaging.paths import packaged_runtime, resource_root
+
+            if packaged_runtime():
+                root = str(resource_root())
+                if root not in sys.path:
+                    sys.path.insert(0, root)
             return import_module(name)
 
         # Hot-reload already ran in reload_modules(); only reload here when
         # there was no __main__ alias (e.g. tests / non-script entry).
-        if self.started and self.is_reloadable_module(name):
+        if self.started and self._reload_enabled() and self.is_reloadable_module(name):
             return reload(sys.modules[name])
 
         return sys.modules[name]
@@ -286,6 +307,27 @@ class CreateApp:
         self.http_server.app = self.app
         self.http_server.task_manager = self.app.ws_server.task_manager
         self.app.ws_server.app = self.app
+
+    def start_background(self, host: str = '127.0.0.1', port: int = 0, route: str | None = None) -> int:
+        """Load the app and serve it on a background thread. Returns the bound port."""
+        self.load_target()
+        chosen_route = route if route is not None else self.__server_route
+        thread = Thread(
+            target=self.http_server.run,
+            kwargs={
+                'route': chosen_route,
+                'port': int(port),
+                'host': host,
+                'cert_file': self.__cert_file,
+                'key_file': self.__key_file,
+                'mobile': False,
+            },
+            daemon=True,
+        )
+        thread.start()
+        if not self.http_server.wait_until_ready(timeout=20):
+            raise RuntimeError('O servidor local não arrancou.')
+        return int(self.http_server.port)
 
     def update(self, module: str = None):
         self.started = True

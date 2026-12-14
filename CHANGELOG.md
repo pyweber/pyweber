@@ -1,5 +1,14 @@
 # PyWeber Changelog
 
+## [1.9.2] - 2026-12-14
+
+### Added
+
+- **Desktop packaging** — `pyweber build` freezes a project for Windows, macOS and Linux. Local mode starts the app on `127.0.0.1` and opens a native window; `--url` or `[build].url` opens a remote `https` address. `pyweber desktop` previews the same window from source. See [Desktop applications](docs/guides/desktop.md).
+- **Desktop extras** — `pyweber[desktop]` (pywebview), `pyweber[build]` (PyInstaller) and `pyweber[build-native]` (Nuitka).
+- **Code protection** — packaged project modules are compiled, readable `.py` files are omitted from the distribution, `--protect native` compiles project modules with Nuitka, and an integrity manifest stops startup when a protected module is missing or changed.
+- **Windows installer** — `pyweber build --installer` writes a per-user setup program.
+
 ## [1.9.1] - 2026-11-30
 
 ### Fixed

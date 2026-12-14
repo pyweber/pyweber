@@ -59,6 +59,12 @@ def _dev_secret_path():
     config_path = getattr(_config(), 'path', None)
     if not isinstance(config_path, (str, Path)):
         return None
+    from pyweber.packaging.paths import is_frozen, user_data_dir
+
+    if is_frozen() or os.environ.get('PYWEBER_DESKTOP_LOCAL') == '1':
+        folder = user_data_dir() / '.pyweber'
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder / DEV_SECRET_FILE
     return Path(config_path).parent / DEV_SECRET_FILE
 
 

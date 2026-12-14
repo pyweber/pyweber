@@ -225,7 +225,7 @@ class CLI:
     def add_build_command(self):
         build_parser = self.subparsers.add_parser(
             'build',
-            help='Build the pyweber project'
+            help='Build the pyweber project as a desktop application'
         )
 
         build_parser.add_argument(
@@ -234,6 +234,22 @@ class CLI:
             default=os.path.basename(os.getcwd()),
             help='Name to your final project'
         )
+        build_parser.add_argument('--url', type=str, default=None, help='Open this https URL instead of the local server')
+        build_parser.add_argument('--protect', choices=['bytecode', 'native'], default=None, help='Protection mode')
+        build_parser.add_argument('--browser', action='store_true', help='Open the system browser instead of a native window')
+        build_parser.add_argument('--window', action='store_true', help='Open a native window')
+        build_parser.add_argument('--installer', action='store_true', help='Also build a Windows installer')
+        build_parser.add_argument('--onefile', action='store_true', help='Produce a single executable')
+        build_parser.add_argument('--entry', type=str, default=None, help='Entry file of the project')
+
+        desktop_parser = self.subparsers.add_parser(
+            'desktop',
+            help='Open the project in a desktop window'
+        )
+        desktop_parser.add_argument('--file', type=str, default=self.default_file, help='Entry file of the project')
+        desktop_parser.add_argument('--url', type=str, default=None, help='Open this https URL instead of the local server')
+        desktop_parser.add_argument('--browser', action='store_true', help='Open the system browser instead of a native window')
+        desktop_parser.add_argument('--project-name', type=str, default=None, help='Application name')
 
     
     def run(self):
@@ -304,8 +320,24 @@ class CLI:
                 self.run_cert_commands(args=args)
             
             elif args.command == 'build':
-                project_name = getattr(args, 'project_name')
-                self.commands_funcs.build_project(project_name=project_name)
+                self.commands_funcs.build_project(
+                    project_name=getattr(args, 'project_name'),
+                    url=getattr(args, 'url', None),
+                    protect=getattr(args, 'protect', None),
+                    browser=getattr(args, 'browser', False),
+                    window=getattr(args, 'window', False),
+                    installer=getattr(args, 'installer', False),
+                    onefile=getattr(args, 'onefile', False),
+                    entry=getattr(args, 'entry', None),
+                )
+
+            elif args.command == 'desktop':
+                self.commands_funcs.run_desktop(
+                    file=getattr(args, 'file', self.default_file),
+                    url=getattr(args, 'url', None),
+                    browser=getattr(args, 'browser', False),
+                    project_name=getattr(args, 'project_name', None),
+                )
 
             elif args.command == 'db':
                 from pyweber.db.cli import handle_db_command
@@ -538,9 +570,17 @@ class CommandFunctions:
         except Exception as e:
             print(f'Error: {e}')
     
-    def build_project(self, project_name: str):
-        os.makedirs(os.path.join('build', project_name), exist_ok=True)
-        raise NotImplementedError(f'Build method for {project_name} not implemented yet')
+    def build_project(self, project_name: str, **options):
+        from pyweber.packaging.build import build_desktop
+
+        artifact = build_desktop(project_name, **options)
+        self.log_message(message=f'Aplicação gerada em {artifact}', level='success')
+        return artifact
+
+    def run_desktop(self, file: str = 'main.py', url: str | None = None, browser: bool = False, project_name: str | None = None):
+        from pyweber.packaging.runtime import launch_from_cli
+
+        launch_from_cli(file=file, url=url, browser=browser, name=project_name)
     
     def generate_mkcert(self, **kwargs):
         """Generate a locally-trusted certificate using mkcert"""

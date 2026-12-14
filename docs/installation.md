@@ -30,13 +30,16 @@ This installs a current stable version and its dependencies. Do **not** pin `==1
 | `pyweber[db-sqlite]` / `[db-pg]` / `[db-mysql]` / `[db-mssql]` | Async DB drivers |
 | `pyweber[redis]` | Redis-backed WebSocket session store |
 | `pyweber[fast-html]` | Faster HTML parsing via lxml |
+| `pyweber[desktop]` | Native desktop window (`pywebview`) |
+| `pyweber[build]` | Desktop packaging with PyInstaller |
+| `pyweber[build-native]` | Desktop packaging with Nuitka compilation |
 
 ```bash
 pip install 'pyweber[db,db-sqlite]'
 pip install 'pyweber[redis]'
 ```
 
-See [Database](guides/database.md) and [Session backends](guides/session-backends.md).
+See [Database](guides/database.md), [Session backends](guides/session-backends.md) and [Desktop applications](guides/desktop.md).
 
 ## Development Installation
 

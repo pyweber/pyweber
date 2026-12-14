@@ -128,6 +128,10 @@ Only registered directories are served. This prevents accidental exposure of the
 
 The built-in server uses a non-blocking accept loop suitable for Linux production workloads.
 
+## Desktop packages
+
+To ship the same application as a desktop program, use `pyweber build`. See [Desktop applications](desktop.md).
+
 ## Next steps
 
 - [Installation](../installation.md) — project setup

@@ -21,8 +21,19 @@ class StaticFilesService:
     def roots(self) -> list[str]:
         roots = [os.path.realpath(str(StaticFilePath.favicon_path.value.parent))]
         for directory in self.directories:
-            roots.append(os.path.realpath(directory))
+            roots.append(os.path.realpath(self._directory_root(directory)))
         return roots
+
+    def _directory_root(self, directory: str) -> str:
+        if os.path.isdir(directory):
+            return directory
+        from pyweber.packaging.paths import packaged_runtime, resource_root
+
+        if packaged_runtime():
+            bundled = resource_root() / directory
+            if bundled.is_dir():
+                return str(bundled)
+        return directory
 
     def resolve_safe_path(self, path: str) -> str | None:
         if not path:
@@ -53,7 +64,7 @@ class StaticFilesService:
             prefix = f'{name}/'
             if stripped == name or stripped.startswith(prefix):
                 remainder = '' if stripped == name else stripped[len(name) + 1:]
-                joined = safe_join(os.path.realpath(directory), remainder)
+                joined = safe_join(os.path.realpath(self._directory_root(directory)), remainder)
                 if joined and os.path.isfile(joined):
                     return joined
         return None

@@ -54,6 +54,16 @@ class LoadStaticFiles:
             getattr(self, '_LoadStaticFiles__path_2', None)
         ]
 
+        from pyweber.packaging.paths import packaged_runtime, resource_root
+
+        if packaged_runtime():
+            root = resource_root()
+            for raw in (self.__original_path, self.__path, self.__path.removeprefix('/')):
+                if raw and not os.path.isabs(raw):
+                    candidates.append(str(root / raw))
+                elif raw:
+                    candidates.append(str(root / Path(raw).name))
+
         for candidate in candidates:
             if candidate and os.path.exists(candidate) and self._is_allowed(candidate):
                 return self.__read_file(path=candidate, mode=mode, encoding=encoding)

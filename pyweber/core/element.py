@@ -470,6 +470,13 @@ class Element(ElementConstrutor):
     def read_file(cls, file_path: str) -> str:
         if file_path.endswith('.html'):
             path = os.path.join('templates', file_path) if not os.path.isfile(file_path) else file_path
+            if not os.path.isfile(path):
+                from pyweber.packaging.paths import packaged_runtime, resolve_existing
+
+                if packaged_runtime():
+                    found = resolve_existing(path) or resolve_existing(file_path)
+                    if found is not None:
+                        path = str(found)
 
             try: return LoadStaticFiles(path=path).load
             except FileNotFoundError: raise FileNotFoundError(f'{path} not found, please include on templates path')

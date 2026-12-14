@@ -22,6 +22,7 @@ Pyweber is a lightweight Python web framework designed to create dynamic, reacti
 - **Identity-preserving sync (1.6.0+)**: `self` / subclass element refs stay valid after WS connect
 - **Optional ORM & Redis sessions (1.6.0+)**: `pyweber[db]`, `pyweber[redis]`
 - **Auth & RBAC (1.5+)**: signed login cookie, roles/permissions
+- **Desktop packaging (1.9.2+)**: `pyweber build` for Windows, macOS and Linux
 - **Minimal Configuration**: Get started quickly with sensible defaults
 
 ## Quick Start
@@ -231,9 +232,12 @@ pyweber add-section --section-name database
 
 # Update framework
 pyweber --update
+
+# Package a desktop application
+pyweber build --project-name my_app
 ```
 
-Visit [Pyweber Docs](https://pyweber.dev/) for complete documentation. See [CHANGELOG.md](CHANGELOG.md) for release notes (latest: **1.8.3** — security fixes for response caching and cookies, OAuth `state` redirects, CSRF exemptions, grouped Swagger with auth; 1.8.2: reliable hot reload across all modules).
+Visit [Pyweber Docs](https://pyweber.dev/) for complete documentation. See [CHANGELOG.md](CHANGELOG.md) for release notes (latest: **1.9.2** — desktop packaging with `pyweber build`, local and remote windows, and compiled project modules).
 
 ## License
 

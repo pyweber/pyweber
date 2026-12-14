@@ -97,9 +97,10 @@ class TestCommandFunctions:
         cmd.create_config_file(path=str(cfg_dir), name='config.toml')
         assert (cfg_dir / 'config.toml').exists()
 
-    def test_build_project_not_implemented(self, tmp_path):
+    def test_build_project_not_implemented(self, tmp_path, monkeypatch):
         cmd = CommandFunctions()
-        with pytest.raises(NotImplementedError):
+        monkeypatch.chdir(tmp_path)
+        with pytest.raises(FileNotFoundError):
             cmd.build_project('myapp')
 
     def test_install_requirements_missing_config(self):

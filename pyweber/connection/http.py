@@ -20,6 +20,13 @@ from pyweber.connection.websocket import WebsocketUpgrade, WebsocketServer
 from pyweber.connection.selector import IOSelector
 from pyweber.utils.types import ContentTypes, HTTPStatusCode
 
+def _is_loopback_peer(host: str) -> bool:
+    value = str(host or '').strip().lower()
+    if value.startswith('::ffff:'):
+        value = value[7:]
+    return value in {'127.0.0.1', '::1', 'localhost'} or value.startswith('127.')
+
+
 class HttpServer:
     def __init__(self, *args, **kwargs):
         self.port: int = None
@@ -30,6 +37,14 @@ class HttpServer:
         self.ssl_context: ssl.SSLContext = None
         self.__app: Pyweber = None
         self._pool = ThreadPoolExecutor(max_workers=100)  # só para HTTP
+        self._stop = threading.Event()
+        self._ready = threading.Event()
+
+    def wait_until_ready(self, timeout: float = 20) -> bool:
+        return self._ready.wait(timeout)
+
+    def stop(self) -> None:
+        self._stop.set()
 
     @property
     def app(self): return self.__app
@@ -303,6 +318,10 @@ class HttpServer:
             try:
                 client, addr = client_server.accept()
 
+                if os.environ.get('PYWEBER_DESKTOP_LOCAL') == '1' and not _is_loopback_peer(addr[0] if addr else ''):
+                    client.close()
+                    continue
+
                 if self.ssl_context:
                     try:
                         client = self.ssl_context.wrap_socket(
@@ -334,6 +353,8 @@ class HttpServer:
 
             try:
                 client_server.bind((self.host, self.port))
+                self.port = client_server.getsockname()[1]
+                self._ready.set()
                 client_server.listen(socket.SOMAXCONN)
                 client_server.setblocking(False)
                 protocol = 'https' if self.ssl_context else 'http'
@@ -353,7 +374,7 @@ class HttpServer:
                 selector.register(client_server)
 
                 try:
-                    while True:
+                    while not self._stop.is_set():
                         try:
                             ready = selector.select(timeout=1)
 
