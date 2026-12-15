@@ -1,4 +1,4 @@
-"""Generate a per-user Windows installer for a packaged application."""
+"""Generate a per-user Windows installer / uninstaller for a packaged application."""
 
 from __future__ import annotations
 
@@ -17,10 +17,15 @@ import subprocess
 import sys
 import tempfile
 import time
+import winreg
 import zipfile
 from pathlib import Path
 
-APP_NAME = {app_name!r}
+APP_NAME = __APP_NAME__
+APP_VERSION = __APP_VERSION__
+PUBLISHER = __PUBLISHER__
+SETUP_NAME = APP_NAME + "-Setup.exe"
+UNINSTALL_KEY = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\" + APP_NAME
 CREATE_NO_WINDOW = 0x08000000
 
 
@@ -35,35 +40,42 @@ def install_dir() -> Path:
     return Path(base) / "Programs" / APP_NAME
 
 
-def install() -> Path:
-    destination = install_dir()
-    staging = destination.with_name(APP_NAME + ".novo")
-    if staging.exists():
-        shutil.rmtree(staging, ignore_errors=True)
-    staging.mkdir(parents=True, exist_ok=True)
-    payload = bundle_dir() / "payload.zip"
-    with zipfile.ZipFile(payload) as archive:
-        archive.extractall(staging)
-    if destination.exists():
-        shutil.rmtree(destination)
-    staging.rename(destination)
-    _shortcut(destination)
-    return destination
+def special_folder(csidl: int) -> Path:
+    import ctypes
+
+    buffer = ctypes.create_unicode_buffer(260)
+    ctypes.windll.shell32.SHGetFolderPathW(None, csidl, None, 0, buffer)
+    return Path(buffer.value)
 
 
-def _shortcut(destination: Path) -> None:
-    executable = destination / (APP_NAME + ".exe")
-    if not executable.is_file():
-        found = list(destination.glob("*.exe"))
-        executable = found[0] if found else executable
-    desktop = Path.home() / "Desktop" / (APP_NAME + ".lnk")
-    command = (
-        "$s = (New-Object -ComObject WScript.Shell).CreateShortcut('"
-        + str(desktop).replace("'", "''")
-        + "'); "
-        + "$s.TargetPath = '" + str(executable).replace("'", "''") + "'; "
-        + "$s.WorkingDirectory = '" + str(destination).replace("'", "''") + "'; "
-        + "$s.Save()"
+def desktop_shortcut() -> Path:
+    return special_folder(0x10) / (APP_NAME + ".lnk")
+
+
+def start_menu_shortcut() -> Path:
+    return special_folder(0x02) / (APP_NAME + ".lnk")
+
+
+def uninstall_shortcut() -> Path:
+    return special_folder(0x02) / ("Desinstalar " + APP_NAME + ".lnk")
+
+
+def ps_quote(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+def create_shortcut(link: Path, target: Path, workdir: Path, icon: Path, arguments: str = "") -> None:
+    link.parent.mkdir(parents=True, exist_ok=True)
+    command = "\n".join(
+        [
+            f"$s = (New-Object -ComObject WScript.Shell).CreateShortcut({ps_quote(str(link))})",
+            f"$s.TargetPath = {ps_quote(str(target))}",
+            f"$s.WorkingDirectory = {ps_quote(str(workdir))}",
+            f"$s.IconLocation = {ps_quote(str(icon) + ',0')}",
+            f"$s.Arguments = {ps_quote(arguments)}",
+            f"$s.Description = {ps_quote(APP_NAME)}",
+            "$s.Save()",
+        ]
     )
     subprocess.check_call(
         ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command],
@@ -71,34 +83,388 @@ def _shortcut(destination: Path) -> None:
     )
 
 
-def main() -> None:
-    if "--desinstalar" in sys.argv:
-        destination = install_dir()
-        if destination.exists():
+def payload_path() -> Path:
+    path = bundle_dir() / "payload.zip"
+    if not path.is_file():
+        raise FileNotFoundError("O instalador não contém os ficheiros do programa.")
+    return path
+
+
+def folder_size(path: Path) -> int:
+    total = 0
+    if not path.exists():
+        return 0
+    for item in path.rglob("*"):
+        if item.is_file():
+            total += item.stat().st_size
+    return total
+
+
+def find_app_exe(destination: Path) -> Path:
+    preferred = destination / (APP_NAME + ".exe")
+    if preferred.is_file():
+        return preferred
+    found = sorted(destination.glob("*.exe"))
+    for item in found:
+        if item.name.lower() != SETUP_NAME.lower() and "uninstall" not in item.name.lower():
+            return item
+    return preferred
+
+
+def webview2_present() -> bool:
+    roots = [
+        Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Microsoft" / "EdgeWebView" / "Application",
+        Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Microsoft" / "EdgeWebView" / "Application",
+        Path(os.environ.get("LOCALAPPDATA") or "") / "Microsoft" / "EdgeWebView" / "Application",
+    ]
+    if any(path.exists() for path in roots):
+        return True
+    keys = [
+        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"),
+        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"),
+        (winreg.HKEY_CURRENT_USER, r"SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"),
+    ]
+    for hive, name in keys:
+        try:
+            with winreg.OpenKey(hive, name) as key:
+                version, _ = winreg.QueryValueEx(key, "pv")
+                if version and version != "0.0.0.0":
+                    return True
+        except OSError:
+            continue
+    return False
+
+
+def register_uninstall(destination: Path) -> None:
+    setup = destination / SETUP_NAME
+    icon = find_app_exe(destination)
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY) as key:
+        winreg.SetValueEx(key, "DisplayName", 0, winreg.REG_SZ, APP_NAME)
+        winreg.SetValueEx(key, "DisplayVersion", 0, winreg.REG_SZ, APP_VERSION)
+        winreg.SetValueEx(key, "Publisher", 0, winreg.REG_SZ, PUBLISHER)
+        winreg.SetValueEx(key, "InstallLocation", 0, winreg.REG_SZ, str(destination))
+        winreg.SetValueEx(key, "DisplayIcon", 0, winreg.REG_SZ, str(icon))
+        winreg.SetValueEx(key, "UninstallString", 0, winreg.REG_SZ, f'"{setup}" --desinstalar')
+        winreg.SetValueEx(key, "QuietUninstallString", 0, winreg.REG_SZ, f'"{setup}" --desinstalar --silencioso')
+        winreg.SetValueEx(key, "NoModify", 0, winreg.REG_DWORD, 1)
+        winreg.SetValueEx(key, "NoRepair", 0, winreg.REG_DWORD, 1)
+        winreg.SetValueEx(key, "EstimatedSize", 0, winreg.REG_DWORD, max(1, folder_size(destination) // 1024))
+
+
+def unregister_uninstall() -> None:
+    try:
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY)
+    except OSError:
+        pass
+
+
+def copy_setup(destination: Path) -> None:
+    if getattr(sys, "frozen", False):
+        shutil.copy2(Path(sys.executable).resolve(), destination / SETUP_NAME)
+
+
+def install(desktop: bool = True, progress=None) -> Path:
+    destination = install_dir()
+    staging = destination.with_name(APP_NAME + ".novo")
+    backup = destination.with_name(APP_NAME + ".anterior")
+    if staging.exists():
+        shutil.rmtree(staging, ignore_errors=True)
+    if backup.exists():
+        shutil.rmtree(backup, ignore_errors=True)
+
+    staging.mkdir(parents=True, exist_ok=True)
+    if progress:
+        progress(10, "A preparar a instalação…")
+
+    with zipfile.ZipFile(payload_path()) as archive:
+        members = archive.infolist()
+        total = max(1, len(members))
+        for index, member in enumerate(members, start=1):
+            archive.extract(member, staging)
+            if progress and index % 8 == 0:
+                progress(10 + int(60 * index / total), "A copiar os ficheiros do programa…")
+
+    if progress:
+        progress(75, "A colocar o programa em AppData…")
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if destination.exists():
+        try:
+            destination.rename(backup)
+        except OSError as exc:
+            shutil.rmtree(staging, ignore_errors=True)
+            raise OSError(f"Feche {APP_NAME} e volte a executar o instalador.") from exc
+    try:
+        staging.rename(destination)
+    except OSError:
+        if backup.exists() and not destination.exists():
+            backup.rename(destination)
+        raise
+
+    if progress:
+        progress(88, "A criar os atalhos…")
+    copy_setup(destination)
+    app_exe = find_app_exe(destination)
+    create_shortcut(start_menu_shortcut(), app_exe, destination, app_exe)
+    setup = destination / SETUP_NAME
+    if setup.is_file():
+        create_shortcut(uninstall_shortcut(), setup, destination, app_exe, "--desinstalar")
+    if desktop:
+        create_shortcut(desktop_shortcut(), app_exe, destination, app_exe)
+    elif desktop_shortcut().exists():
+        desktop_shortcut().unlink()
+
+    register_uninstall(destination)
+    if backup.exists():
+        shutil.rmtree(backup, ignore_errors=True)
+    if progress:
+        progress(100, "Instalação concluída.")
+    return destination
+
+
+def launch_app(destination: Path) -> None:
+    executable = find_app_exe(destination)
+    subprocess.Popen([str(executable)], cwd=str(destination), close_fds=True)
+
+
+def remove_shortcuts() -> None:
+    for link in (desktop_shortcut(), start_menu_shortcut(), uninstall_shortcut()):
+        try:
+            if link.exists():
+                link.unlink()
+        except OSError:
+            pass
+
+
+def uninstall(silent: bool = False, temporary: bool = False) -> None:
+    destination = install_dir()
+    current = Path(sys.executable).resolve()
+    if getattr(sys, "frozen", False) and not temporary and current.parent == destination.resolve():
+        copied = Path(tempfile.gettempdir()) / (APP_NAME + "-Setup-remove.exe")
+        shutil.copy2(current, copied)
+        args = [str(copied), "--desinstalar", "--temporario"]
+        if silent:
+            args.append("--silencioso")
+        subprocess.Popen(args, close_fds=True)
+        return
+
+    if not silent:
+        import tkinter as tk
+        from tkinter import messagebox
+
+        root = tk.Tk()
+        root.withdraw()
+        confirmed = messagebox.askyesno(
+            APP_NAME,
+            f"Desinstalar {APP_NAME} deste utilizador?\n\n"
+            "Os atalhos e os ficheiros do programa serão removidos.\n"
+            "Os dados em AppData\\Roaming (se existirem) não são apagados.",
+        )
+        root.destroy()
+        if not confirmed:
+            return
+
+    remove_shortcuts()
+    unregister_uninstall()
+    if destination.exists():
+        for _ in range(8):
+            try:
+                shutil.rmtree(destination)
+                break
+            except OSError:
+                time.sleep(0.4)
+        else:
             shutil.rmtree(destination, ignore_errors=True)
-        return
-    if "--instalar" in sys.argv or "--silencioso" in sys.argv:
-        install()
-        return
+
+    if temporary and getattr(sys, "frozen", False):
+        subprocess.Popen(
+            ["cmd", "/c", f'ping 127.0.0.1 -n 3 > nul & del /f /q "{current}"'],
+            creationflags=CREATE_NO_WINDOW,
+            close_fds=True,
+        )
+
+
+def run_gui() -> None:
     import tkinter as tk
-    from tkinter import messagebox
+    from tkinter import messagebox, ttk
+
+    try:
+        import ctypes
+
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except Exception:
+        pass
 
     root = tk.Tk()
     root.title("Instalar " + APP_NAME)
-    root.geometry("420x180")
-    tk.Label(root, text="Instalar " + APP_NAME + " neste utilizador?").pack(pady=24)
+    root.resizable(False, False)
+    root.configure(bg="#f3f4f6")
 
-    def start() -> None:
+    width, height = 540, 380
+    root.update_idletasks()
+    x = max(0, (root.winfo_screenwidth() - width) // 2)
+    y = max(0, (root.winfo_screenheight() - height) // 3)
+    root.geometry(f"{width}x{height}+{x}+{y}")
+
+    header = tk.Frame(root, bg="#111827", height=78)
+    header.pack(fill="x")
+    header.pack_propagate(False)
+    tk.Label(header, text=APP_NAME, bg="#111827", fg="white", font=("Segoe UI", 18, "bold")).pack(
+        anchor="w", padx=24, pady=(14, 0)
+    )
+    tk.Label(
+        header,
+        text=f"Instalação para este utilizador · v{APP_VERSION}",
+        bg="#111827",
+        fg="#93c5fd",
+        font=("Segoe UI", 10),
+    ).pack(anchor="w", padx=24)
+
+    body = tk.Frame(root, bg="#f3f4f6")
+    body.pack(fill="both", expand=True, padx=24, pady=18)
+
+    destination = install_dir()
+    tk.Label(
+        body,
+        text="Este instalador coloca o programa no computador. Não é necessário ter Python.",
+        bg="#f3f4f6",
+        fg="#111827",
+        font=("Segoe UI", 10),
+        wraplength=480,
+        justify="left",
+    ).pack(anchor="w")
+    tk.Label(
+        body,
+        text=f"Pasta: {destination}\nEditor: {PUBLISHER}",
+        bg="#f3f4f6",
+        fg="#4b5563",
+        font=("Segoe UI", 9),
+        justify="left",
+    ).pack(anchor="w", pady=(10, 8))
+
+    if not webview2_present():
+        tk.Label(
+            body,
+            text="O Microsoft Edge WebView2 não foi encontrado. A janela precisa dele para abrir.",
+            bg="#f3f4f6",
+            fg="#b45309",
+            font=("Segoe UI", 9),
+            wraplength=480,
+            justify="left",
+        ).pack(anchor="w")
+
+    desktop_var = tk.BooleanVar(value=True)
+    open_var = tk.BooleanVar(value=True)
+    tk.Checkbutton(
+        body,
+        text="Criar atalho no ambiente de trabalho",
+        variable=desktop_var,
+        bg="#f3f4f6",
+        activebackground="#f3f4f6",
+        font=("Segoe UI", 9),
+    ).pack(anchor="w")
+    tk.Checkbutton(
+        body,
+        text=f"Abrir {APP_NAME} depois de instalar",
+        variable=open_var,
+        bg="#f3f4f6",
+        activebackground="#f3f4f6",
+        font=("Segoe UI", 9),
+    ).pack(anchor="w")
+
+    status = tk.StringVar(value="Pronto para instalar.")
+    tk.Label(body, textvariable=status, bg="#f3f4f6", fg="#1d4ed8", font=("Segoe UI", 9)).pack(
+        anchor="w", pady=(12, 4)
+    )
+    bar = ttk.Progressbar(body, length=480, mode="determinate", maximum=100)
+    bar.pack(anchor="w")
+
+    actions = tk.Frame(body, bg="#f3f4f6")
+    actions.pack(fill="x", pady=(16, 0))
+
+    def set_progress(value: int, message: str) -> None:
+        bar["value"] = value
+        status.set(message)
+        root.update_idletasks()
+
+    def start_install() -> None:
+        install_button.configure(state="disabled")
+        cancel_button.configure(state="disabled")
         try:
-            install()
+            installed = install(desktop=desktop_var.get(), progress=set_progress)
         except Exception as exc:
-            messagebox.showerror(APP_NAME, str(exc))
+            status.set("A instalação não foi concluída.")
+            install_button.configure(state="normal")
+            cancel_button.configure(state="normal")
+            messagebox.showerror("Instalar " + APP_NAME, str(exc))
             return
-        messagebox.showinfo(APP_NAME, "Instalação concluída.")
-        root.destroy()
+        install_button.configure(text="Concluído", state="disabled")
+        cancel_button.configure(text="Fechar", state="normal", command=root.destroy)
+        if open_var.get():
+            launch_app(installed)
+        messagebox.showinfo(
+            "Instalar " + APP_NAME,
+            f"{APP_NAME} ficou instalado.\n\n"
+            "Abra-o pelo menu Iniciar ou pelo atalho.\n"
+            "Para remover: Definições → Aplicações, ou o atalho Desinstalar.",
+        )
 
-    tk.Button(root, text="Instalar", command=start).pack()
+    install_button = tk.Button(
+        actions,
+        text="Instalar",
+        command=start_install,
+        bg="#1d4ed8",
+        fg="white",
+        activebackground="#1e40af",
+        activeforeground="white",
+        relief="flat",
+        padx=18,
+        pady=6,
+        font=("Segoe UI", 10, "bold"),
+    )
+    install_button.pack(side="right")
+    cancel_button = tk.Button(
+        actions,
+        text="Cancelar",
+        command=root.destroy,
+        bg="#e5e7eb",
+        fg="#111827",
+        relief="flat",
+        padx=14,
+        pady=6,
+        font=("Segoe UI", 10),
+    )
+    cancel_button.pack(side="right", padx=(0, 8))
+
     root.mainloop()
+
+
+def main() -> None:
+    args = set(sys.argv[1:])
+    silent = "--silencioso" in args
+    try:
+        if "--desinstalar" in args:
+            uninstall(silent=silent, temporary="--temporario" in args)
+            return
+        if "--instalar" in args or silent:
+            install(desktop="--sem-atalho" not in args)
+            if "--abrir" in args:
+                launch_app(install_dir())
+            return
+        run_gui()
+    except Exception as exc:
+        if not silent and "--instalar" not in args:
+            try:
+                import tkinter as tk
+                from tkinter import messagebox
+
+                root = tk.Tk()
+                root.withdraw()
+                messagebox.showerror(APP_NAME, str(exc))
+                root.destroy()
+            except Exception:
+                pass
+        raise SystemExit(1) from exc
 
 
 if __name__ == "__main__":
@@ -120,8 +486,20 @@ def write_payload(app_dir: Path, payload: Path) -> Path:
     return payload
 
 
-def write_installer_script(path: Path, app_name: str) -> Path:
-    path.write_text(INSTALLER_TEMPLATE.format(app_name=app_name), encoding='utf-8')
+def write_installer_script(
+    path: Path,
+    app_name: str,
+    *,
+    app_version: str = '1.0.0',
+    publisher: str | None = None,
+) -> Path:
+    path.write_text(
+        INSTALLER_TEMPLATE
+        .replace('__APP_NAME__', repr(app_name))
+        .replace('__APP_VERSION__', repr(app_version or '1.0.0'))
+        .replace('__PUBLISHER__', repr(publisher or app_name)),
+        encoding='utf-8',
+    )
     return path
 
 
@@ -132,13 +510,20 @@ def build_windows_installer(
     work_dir: Path,
     dist_dir: Path,
     icon: Path | None = None,
+    app_version: str = '1.0.0',
+    publisher: str | None = None,
 ) -> Path:
     if sys.platform != 'win32':
         raise RuntimeError('O instalador de um ficheiro é gerado no Windows.')
 
     payload = work_dir / 'payload.zip'
     write_payload(app_dir, payload)
-    script = write_installer_script(work_dir / 'pyweber_installer.py', app_name)
+    script = write_installer_script(
+        work_dir / 'pyweber_installer.py',
+        app_name,
+        app_version=app_version,
+        publisher=publisher,
+    )
     setup_name = f'{app_name}-Setup'
     command = [
         sys.executable,

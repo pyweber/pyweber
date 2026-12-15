@@ -3,6 +3,9 @@
 !!! tip "Added in 1.9.2"
     `pyweber build` packages a project for Windows, macOS and Linux. `pyweber desktop` opens the preview window.
 
+!!! tip "Changed in 1.9.3"
+    Remote (`--url`) builds ship a thin window shell only — local project modules are not included. Ownership checks require `allowed_hosts`, a well-known proof file, or `--allow-foreign-url`.
+
 Pyweber can package a project so it opens on a computer without requiring the user to install Python. The build runs on the target system: Windows produces the Windows application, macOS produces the macOS bundle, and Linux produces the Linux folder.
 
 The output is written to `dist/`. Close a running copy of the application before building it again.
@@ -43,7 +46,7 @@ pyweber build --entry main.py
 pyweber build --window
 ```
 
-Local mode is the default. The executable starts the Pyweber server on `127.0.0.1`, on a free port, and opens the interface in a native window. When `[build].url` or `--url` is set, the window opens that remote address instead.
+Local mode is the default. The executable starts the Pyweber server on `127.0.0.1`, on a free port, and opens the interface in a native window. When `[build].url` or `--url` is set, the window opens that remote address instead and **does not package** the Python modules from the current project — only the launcher, icon and `desktop.json`.
 
 `--browser` opens the system browser. `--window` forces the native window.
 
@@ -56,11 +59,37 @@ entry = "main.py"
 mode = "local"
 url = ""
 window = true
+width = 1200
+height = 800
+min_width = 640
+min_height = 420
+allowed_hosts = ["app.exemplo.com"]
+verify_remote = false
+version = "1.0.0"
+publisher = "A Sua Empresa"
 icon = "src/assets/favicon.ico"
 include = ["templates", "src", ".pyweber"]
 protect = "bytecode"
 onefile = false
 ```
+
+`width` and `height` set the opening size. The window is centered in the screen work area and never opens larger than the usable desktop (taskbar excluded). On Windows, the size is re-applied after show so DPI scaling cannot ignore the height.
+
+## Remote URL ownership
+
+Remote builds refuse URLs that are not clearly yours:
+
+1. Put the domain in `[build].allowed_hosts` (subdomains of a listed parent are accepted), or
+2. Publish `/.well-known/pyweber-desktop.json` on that origin:
+
+```json
+{
+  "pyweber_desktop": true,
+  "name": "MinhaApp"
+}
+```
+
+If `allowed_hosts` is empty, the well-known file is required. If `allowed_hosts` is set, that list is enough unless `verify_remote = true` (then both checks run). For a deliberate exception: `pyweber build --url … --allow-foreign-url`.
 
 ## Protection
 
@@ -83,6 +112,35 @@ On first local start, the session key is created and stored in the user data dir
 | Linux | Qt WebEngine via `pywebview[qt]` | Executable folder |
 
 The native window uses the system web engine through pywebview. The same interface can also open in the system browser.
+
+## Windows installer and uninstaller
+
+```bash
+pyweber build --installer
+pyweber build --url https://app.exemplo.com --installer --project-name MinhaApp
+```
+
+This produces `dist/MinhaApp-Setup.exe` in addition to the app folder. The Setup:
+
+- installs under `%LOCALAPPDATA%\Programs\<nome>` (no admin rights)
+- creates **Start Menu** and optional **Desktop** shortcuts
+- registers the app in **Settings → Apps** (Add/Remove Programs)
+- copies itself into the install folder so uninstall works later
+
+Uninstall options:
+
+- Settings → Apps → MinhaApp → Uninstall
+- Start Menu → **Desinstalar MinhaApp**
+- `MinhaApp-Setup.exe --desinstalar` (UI confirmation) or `--desinstalar --silencioso`
+
+Optional metadata in config:
+
+```toml
+[build]
+name = "MinhaApp"
+version = "1.2.0"
+publisher = "A Sua Empresa"
+```
 
 ## Mobile
 

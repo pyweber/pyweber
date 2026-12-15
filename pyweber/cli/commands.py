@@ -235,6 +235,11 @@ class CLI:
             help='Name to your final project'
         )
         build_parser.add_argument('--url', type=str, default=None, help='Open this https URL instead of the local server')
+        build_parser.add_argument(
+            '--allow-foreign-url',
+            action='store_true',
+            help='Allow a remote URL whose host is not in allowed_hosts / without well-known proof',
+        )
         build_parser.add_argument('--protect', choices=['bytecode', 'native'], default=None, help='Protection mode')
         build_parser.add_argument('--browser', action='store_true', help='Open the system browser instead of a native window')
         build_parser.add_argument('--window', action='store_true', help='Open a native window')
@@ -323,6 +328,7 @@ class CLI:
                 self.commands_funcs.build_project(
                     project_name=getattr(args, 'project_name'),
                     url=getattr(args, 'url', None),
+                    allow_foreign_url=getattr(args, 'allow_foreign_url', False),
                     protect=getattr(args, 'protect', None),
                     browser=getattr(args, 'browser', False),
                     window=getattr(args, 'window', False),

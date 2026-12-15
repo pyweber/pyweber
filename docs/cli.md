@@ -178,7 +178,7 @@ pyweber build --installer
 | `--browser` | Open the system browser |
 | `--window` | Force the native window |
 | `--onefile` | Produce a single executable |
-| `--installer` | Also write a per-user Windows installer |
+| `--installer` | Also write a per-user Windows Setup/Uninstall (Start Menu + Apps & features) |
 
 `pyweber desktop` accepts `--file`, `--url`, `--browser` and `--project-name`.
 
@@ -231,6 +231,14 @@ entry = "main.py"
 mode = "local"
 url = ""
 window = true
+width = 1200
+height = 800
+min_width = 640
+min_height = 420
+allowed_hosts = ["app.exemplo.com"]
+verify_remote = false
+version = "1.0.0"
+publisher = "A Sua Empresa"
 icon = "src/assets/favicon.ico"
 include = ["templates", "src", ".pyweber"]
 protect = "bytecode"

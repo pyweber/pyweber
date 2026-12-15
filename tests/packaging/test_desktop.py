@@ -137,6 +137,7 @@ def test_build_parser_accepts_options():
         'build',
         '--project-name', 'Demo',
         '--url', 'https://app.exemplo.com',
+        '--allow-foreign-url',
         '--protect', 'native',
         '--browser',
         '--installer',
@@ -145,6 +146,7 @@ def test_build_parser_accepts_options():
     assert args.command == 'build'
     assert args.project_name == 'Demo'
     assert args.url == 'https://app.exemplo.com'
+    assert args.allow_foreign_url is True
     assert args.protect == 'native'
     assert args.browser is True
     assert args.installer is True
@@ -182,10 +184,20 @@ def test_installer_script_and_payload(tmp_path):
     (app_dir / 'Demo.exe').write_bytes(b'exe')
     payload = write_payload(app_dir, tmp_path / 'payload.zip')
     assert payload.is_file()
-    script = write_installer_script(tmp_path / 'setup.py', 'Demo')
+    script = write_installer_script(
+        tmp_path / 'setup.py',
+        'Demo',
+        app_version='2.1.0',
+        publisher='Acme Lda',
+    )
     text = script.read_text(encoding='utf-8')
     assert "APP_NAME = 'Demo'" in text
+    assert "APP_VERSION = '2.1.0'" in text
+    assert "PUBLISHER = 'Acme Lda'" in text
     assert 'LOCALAPPDATA' in text
+    assert 'UninstallString' in text
+    assert '--desinstalar' in text
+    assert 'start_menu_shortcut' in text
 
 
 @pytest.mark.packaging

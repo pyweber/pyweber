@@ -1,5 +1,18 @@
 # PyWeber Changelog
 
+## [1.9.3] - 2026-12-15
+
+### Added
+
+- **Remote URL ownership checks** — remote desktop builds require `[build].allowed_hosts`, a live `/.well-known/pyweber-desktop.json` proof, or an explicit `--allow-foreign-url`.
+- **Configurable window size** — `[build].width` / `height` / `min_width` / `min_height` are written into `desktop.json`.
+- **Windows installer / uninstaller** — `pyweber build --installer` writes a per-user Setup with progress UI, Start Menu + desktop shortcuts, Apps & features registration, and `--desinstalar` uninstall (also from Settings → Apps).
+
+### Fixed
+
+- **Desktop window height** — opening size is clamped to the screen work area and re-applied after show, so Windows DPI/WebView2 cannot ignore the height limit.
+- **Remote builds no longer ship local project modules** — `pyweber build --url` packages a thin window shell (icon + `desktop.json` + launcher), not the Python app from the current folder.
+
 ## [1.9.2] - 2026-12-14
 
 ### Added

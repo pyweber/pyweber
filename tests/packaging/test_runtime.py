@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 from pathlib import Path
@@ -44,7 +45,9 @@ from pyweber.packaging.protect import (
 )
 from pyweber.packaging.runtime import (
     _BytecodeFinder,
+    assert_remote_ownership,
     ensure_local_secret,
+    host_is_allowed,
     import_entry,
     install_bytecode_finder,
     launch,
@@ -56,6 +59,7 @@ from pyweber.packaging.runtime import (
     prepare_environment,
     resolve_icon,
     start_local_app,
+    window_geometry,
 )
 from pyweber.services.static_files import StaticFilesService
 from pyweber.utils.loads import LoadStaticFiles
@@ -149,6 +153,37 @@ def test_normalize_remote_url_errors():
     assert normalize_remote_url('https://app.exemplo.com/painel/') == 'https://app.exemplo.com/painel'
 
 
+def test_host_allowlist_and_ownership(monkeypatch):
+    assert host_is_allowed('rh.micredita.com', ['micredita.com'])
+    assert host_is_allowed('app.exemplo.com', ['app.exemplo.com'])
+    assert not host_is_allowed('evil.exemplo.com', ['app.exemplo.com'])
+    assert assert_remote_ownership(
+        'https://app.exemplo.com',
+        allowed_hosts=['app.exemplo.com'],
+        verify_remote=False,
+    ) == 'https://app.exemplo.com'
+    with pytest.raises(ValueError):
+        assert_remote_ownership(
+            'https://other.exemplo.com',
+            allowed_hosts=['app.exemplo.com'],
+            verify_remote=False,
+        )
+    assert assert_remote_ownership(
+        'https://other.exemplo.com',
+        allowed_hosts=['app.exemplo.com'],
+        allow_foreign_url=True,
+    ) == 'https://other.exemplo.com'
+    monkeypatch.setattr(
+        'pyweber.packaging.runtime.fetch_remote_desktop_proof',
+        lambda url, timeout=15.0: {'pyweber_desktop': True},
+    )
+    assert assert_remote_ownership(
+        'https://proof.exemplo.com',
+        allowed_hosts=[],
+        verify_remote=True,
+    ) == 'https://proof.exemplo.com'
+
+
 def test_desktop_config_and_secret(monkeypatch, tmp_path):
     assert load_desktop_config(tmp_path) == {}
     (tmp_path / 'desktop.json').write_text('{', encoding='utf-8')
@@ -213,14 +248,50 @@ def test_open_window_falls_back_to_browser(monkeypatch):
     open_browser('http://127.0.0.1:9/')
 
 
+def test_window_geometry_clamps_to_work_area(monkeypatch):
+    monkeypatch.setattr(
+        'pyweber.packaging.runtime.work_area',
+        lambda: (0, 0, 1000, 700),
+    )
+    x, y, width, height, min_size = window_geometry(1600, 1200)
+    assert width <= 1000 - 48
+    assert height <= 700 - 48
+    assert min_size[0] <= width
+    assert min_size[1] <= height
+    assert x >= 0
+    assert y >= 0
+
+
+def test_window_geometry_keeps_requested_size_when_it_fits(monkeypatch):
+    monkeypatch.setattr(
+        'pyweber.packaging.runtime.work_area',
+        lambda: (10, 20, 1920, 1080),
+    )
+    x, y, width, height, min_size = window_geometry(900, 600, min_width=500, min_height=400)
+    assert (width, height) == (900, 600)
+    assert min_size == (500, 400)
+    assert x == 10 + (1920 - 900) // 2
+    assert y == 20 + (1080 - 600) // 2
+
+
 def test_open_window_uses_webview(monkeypatch, tmp_path):
     fake = MagicMock()
     fake.settings = {}
+    window = MagicMock()
+    fake.create_window.return_value = window
     monkeypatch.setitem(sys.modules, 'webview', fake)
+    monkeypatch.setattr(
+        'pyweber.packaging.runtime.work_area',
+        lambda: (0, 0, 1600, 900),
+    )
     icon = tmp_path / 'icon.ico'
     icon.write_bytes(b'ico')
-    open_window('Demo', 'http://127.0.0.1:9/', str(icon))
-    fake.create_window.assert_called()
+    open_window('Demo', 'http://127.0.0.1:9/', str(icon), width=1100, height=700)
+    kwargs = fake.create_window.call_args.kwargs
+    assert kwargs['width'] == 1100
+    assert kwargs['height'] == 700
+    assert kwargs['min_size'][0] <= 1100
+    assert 'x' in kwargs and 'y' in kwargs
     fake.start.assert_called()
     def start_without_icon(*args, **kwargs):
         if kwargs:
@@ -234,9 +305,13 @@ def test_launch_remote_opens_window(monkeypatch, tmp_path):
     monkeypatch.setenv('PYWEBER_RESOURCE_ROOT', str(tmp_path))
     monkeypatch.setattr('pyweber.packaging.runtime.user_data_dir', lambda name=None: tmp_path / 'userdata')
     called = {}
-    monkeypatch.setattr('pyweber.packaging.runtime.open_window', lambda title, url, icon=None: called.update(title=title, url=url))
-    launch({'name': 'Demo', 'url': 'https://app.exemplo.com', 'window': True})
+    def fake_open(title, url, icon=None, **kwargs):
+        called.update(title=title, url=url, **kwargs)
+    monkeypatch.setattr('pyweber.packaging.runtime.open_window', fake_open)
+    launch({'name': 'Demo', 'url': 'https://app.exemplo.com', 'window': True, 'width': 1000, 'height': 650})
     assert called['url'] == 'https://app.exemplo.com'
+    assert called['width'] == 1000
+    assert called['height'] == 650
 
 
 def test_launch_local_starts_and_stops(monkeypatch, tmp_path):
@@ -312,11 +387,26 @@ def test_build_remote_and_config_include_string(monkeypatch, tmp_path):
     (icon / 'favicon.ico').write_bytes(b'ico')
     cfg = tmp_path / '.pyweber'
     cfg.mkdir()
-    (cfg / 'config.toml').write_text('[build]\ninclude = "templates, src"\nicon = "src/assets/favicon.ico"\n', encoding='utf-8')
+    (cfg / 'config.toml').write_text(
+        '[build]\ninclude = "templates, src"\nicon = "src/assets/favicon.ico"\n'
+        'width = 1000\nheight = 640\nallowed_hosts = ["app.exemplo.com"]\n',
+        encoding='utf-8',
+    )
     monkeypatch.chdir(tmp_path)
+    # Seed a local package that must NOT be copied into a remote shell stage.
+    pkg = tmp_path / 'app'
+    pkg.mkdir()
+    (pkg / '__init__.py').write_text('SECRET = 1\n', encoding='utf-8')
+    (tmp_path / 'templates').mkdir(exist_ok=True)
+    (tmp_path / 'templates' / 'index.html').write_text('<html></html>', encoding='utf-8')
     build_desktop('RemoteApp', url='https://app.exemplo.com', browser=True, run_freezer=False)
-    data = (tmp_path / 'build' / 'pyweber-stage' / 'desktop.json').read_text(encoding='utf-8')
-    assert 'remote' in data
+    stage = tmp_path / 'build' / 'pyweber-stage'
+    data = json.loads((stage / 'desktop.json').read_text(encoding='utf-8'))
+    assert data['mode'] == 'remote'
+    assert data['width'] == 1000
+    assert data['height'] == 640
+    assert not (stage / 'app').exists()
+    assert not (stage / 'templates').exists()
     build_desktop('WindowApp', window=True, onefile=True, run_freezer=False)
 
 

@@ -6,6 +6,19 @@ Feature pages also use **Added in X.Y** tips — see [Doc conventions](guides/do
 
 ---
 
+## 1.9.3 — 2026-12-15
+
+### New
+
+- Remote desktop builds require ownership: `[build].allowed_hosts`, `/.well-known/pyweber-desktop.json`, or `--allow-foreign-url`.
+- Window `width` / `height` / `min_*` are configurable under `[build]`.
+- `--installer` produces a normal per-user Setup/Uninstall flow (Start Menu, Apps & features, confirmation UI).
+
+### Fixed
+
+- Desktop window size stays within the screen work area and is re-applied after show on Windows.
+- `pyweber build --url` no longer bundles local project modules — only a thin remote shell.
+
 ## 1.9.2 — 2026-12-14
 
 ### New

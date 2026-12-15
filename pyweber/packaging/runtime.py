@@ -20,6 +20,9 @@ from pyweber.packaging.paths import is_frozen, resource_root, user_data_dir
 LOCAL_HOST = '127.0.0.1'
 
 
+REMOTE_PROOF_PATH = '/.well-known/pyweber-desktop.json'
+
+
 def normalize_remote_url(value: str) -> str:
     """Accept https URLs, and http only for loopback development hosts."""
     url = (value or '').strip().rstrip('/')
@@ -35,6 +38,112 @@ def normalize_remote_url(value: str) -> str:
         raise ValueError('O modo remoto deve usar https:// fora de localhost.')
     path = parsed.path.rstrip('/')
     return f'{parsed.scheme}://{parsed.netloc}{path}'
+
+
+def _as_host_list(value) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        items = [part.strip() for part in value.replace(';', ',').split(',')]
+        return [item.lower().lstrip('.') for item in items if item.strip()]
+    if isinstance(value, (list, tuple, set)):
+        return [str(item).strip().lower().lstrip('.') for item in value if str(item).strip()]
+    return []
+
+
+def host_is_allowed(host: str, allowed_hosts: list[str]) -> bool:
+    """Exact host match, or subdomain of an allowed parent domain."""
+    candidate = (host or '').strip().lower().rstrip('.')
+    if not candidate or not allowed_hosts:
+        return False
+    for allowed in allowed_hosts:
+        parent = allowed.strip().lower().lstrip('.').rstrip('.')
+        if not parent:
+            continue
+        if candidate == parent or candidate.endswith('.' + parent):
+            return True
+    return False
+
+
+def fetch_remote_desktop_proof(url: str, *, timeout: float = 15.0) -> dict:
+    """Load ``/.well-known/pyweber-desktop.json`` from the remote origin."""
+    import ssl
+    from urllib.error import HTTPError, URLError
+    from urllib.request import Request, urlopen
+
+    parsed = urlparse(normalize_remote_url(url))
+    origin = f'{parsed.scheme}://{parsed.netloc}'
+    proof_url = origin + REMOTE_PROOF_PATH
+    request = Request(proof_url, headers={'User-Agent': 'PyweberDesktop/1.9'})
+    context = ssl.create_default_context()
+    try:
+        with urlopen(request, timeout=timeout, context=context) as response:
+            if getattr(response, 'status', 200) >= 400:
+                raise ValueError(f'O servidor respondeu com o estado {response.status}.')
+            body = response.read().decode('utf-8', errors='replace')
+    except HTTPError as exc:
+        raise ValueError(
+            f'Não foi encontrado {REMOTE_PROOF_PATH} em {origin} (HTTP {exc.code}). '
+            'Publique esse ficheiro no site que controla, ou declare o domínio em [build].allowed_hosts.'
+        ) from exc
+    except URLError as exc:
+        raise ValueError(f'Não foi possível validar {origin}: ligação falhou.') from exc
+    try:
+        data = json.loads(body)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f'{REMOTE_PROOF_PATH} em {origin} não é JSON válido.') from exc
+    if not isinstance(data, dict):
+        raise ValueError(f'{REMOTE_PROOF_PATH} em {origin} deve ser um objeto JSON.')
+    token = data.get('pyweber_desktop', data.get('pyweber'))
+    if token is not True and str(token).strip().lower() not in {'1', 'true', 'yes'}:
+        raise ValueError(
+            f'{REMOTE_PROOF_PATH} em {origin} não confirma pyweber_desktop=true.'
+        )
+    return data
+
+
+def assert_remote_ownership(
+    url: str,
+    *,
+    allowed_hosts=None,
+    verify_remote: bool = True,
+    allow_foreign_url: bool = False,
+) -> str:
+    """Ensure a remote desktop build targets a host we intend to wrap.
+
+    Policy:
+    - ``allow_foreign_url`` skips checks (explicit override).
+    - If ``allowed_hosts`` is set, the URL host must match (or be a subdomain).
+    - If ``allowed_hosts`` is empty, ``verify_remote`` must succeed via
+      ``/.well-known/pyweber-desktop.json`` on that origin.
+    - When both apply, a listed host can still be double-checked with
+      ``verify_remote=true``.
+    """
+    normalized = normalize_remote_url(url)
+    if allow_foreign_url:
+        return normalized
+
+    host = (urlparse(normalized).hostname or '').lower()
+    allowed = _as_host_list(allowed_hosts)
+
+    if allowed:
+        if not host_is_allowed(host, allowed):
+            raise ValueError(
+                f'O domínio {host!r} não está em [build].allowed_hosts. '
+                'Adicione o domínio que controla, ou use --allow-foreign-url apenas se tiver a certeza.'
+            )
+        if verify_remote:
+            fetch_remote_desktop_proof(normalized)
+        return normalized
+
+    if verify_remote:
+        fetch_remote_desktop_proof(normalized)
+        return normalized
+
+    raise ValueError(
+        'Build remoto recusado: declare [build].allowed_hosts com o seu domínio, '
+        f'publique {REMOTE_PROOF_PATH} no site (verify_remote), ou passe --allow-foreign-url.'
+    )
 
 
 def load_desktop_config(root: Path | None = None) -> dict:
@@ -151,7 +260,97 @@ def open_browser(url: str) -> None:
         return
 
 
-def open_window(title: str, url: str, icon: str | None = None) -> None:
+DEFAULT_WINDOW_WIDTH = 1200
+DEFAULT_WINDOW_HEIGHT = 800
+
+
+def _as_positive_int(value, default: int) -> int:
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return default
+    return number if number > 0 else default
+
+
+def work_area() -> tuple[int, int, int, int]:
+    """Return the usable screen area as (x, y, width, height) in logical pixels."""
+    work_x, work_y, work_w, work_h = 0, 0, 1280, 720
+    if sys.platform != 'win32':
+        try:
+            import tkinter as tk
+
+            root = tk.Tk()
+            root.withdraw()
+            work_w = max(640, int(root.winfo_screenwidth()))
+            work_h = max(480, int(root.winfo_screenheight()))
+            root.destroy()
+        except Exception:
+            pass
+        return work_x, work_y, work_w, work_h
+
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        rect = wintypes.RECT()
+        # SPI_GETWORKAREA — excludes taskbar and docked bars.
+        ctypes.windll.user32.SystemParametersInfoW(48, 0, ctypes.byref(rect), 0)
+        physical_w = max(640, rect.right - rect.left)
+        physical_h = max(480, rect.bottom - rect.top)
+        try:
+            dpi = int(ctypes.windll.user32.GetDpiForSystem())
+        except Exception:
+            dpi = 96
+        scale = max(dpi, 96) / 96
+        work_x = int(rect.left / scale)
+        work_y = int(rect.top / scale)
+        work_w = int(physical_w / scale)
+        work_h = int(physical_h / scale)
+    except Exception:
+        pass
+    return work_x, work_y, work_w, work_h
+
+
+def window_geometry(
+    width: int | None = None,
+    height: int | None = None,
+    *,
+    min_width: int | None = None,
+    min_height: int | None = None,
+) -> tuple[int, int, int, int, tuple[int, int]]:
+    """Clamp and center the window inside the screen work area.
+
+    Requested width/height are hard caps: the window never opens larger than
+    the usable desktop, which is what was being ignored on Windows.
+    """
+    work_x, work_y, work_w, work_h = work_area()
+    wanted_w = _as_positive_int(width, DEFAULT_WINDOW_WIDTH)
+    wanted_h = _as_positive_int(height, DEFAULT_WINDOW_HEIGHT)
+    # Keep a small margin so the frame/title bar stays fully on-screen.
+    max_w = max(320, work_w - 48)
+    max_h = max(240, work_h - 48)
+    final_w = max(320, min(wanted_w, max_w))
+    final_h = max(240, min(wanted_h, max_h))
+    x = work_x + max(8, (work_w - final_w) // 2)
+    y = work_y + max(8, (work_h - final_h) // 2)
+    if y + final_h > work_y + work_h - 8:
+        y = max(work_y + 8, work_y + work_h - final_h - 8)
+    floor_w = _as_positive_int(min_width, min(640, final_w))
+    floor_h = _as_positive_int(min_height, min(420, final_h))
+    min_size = (min(floor_w, final_w), min(floor_h, final_h))
+    return x, y, final_w, final_h, min_size
+
+
+def open_window(
+    title: str,
+    url: str,
+    icon: str | None = None,
+    *,
+    width: int | None = None,
+    height: int | None = None,
+    min_width: int | None = None,
+    min_height: int | None = None,
+) -> None:
     try:
         import webview
     except ImportError:
@@ -159,15 +358,44 @@ def open_window(title: str, url: str, icon: str | None = None) -> None:
         return
 
     webview.settings['ALLOW_DOWNLOADS'] = True
+    x, y, final_w, final_h, min_size = window_geometry(
+        width,
+        height,
+        min_width=min_width,
+        min_height=min_height,
+    )
     window_kwargs = {
         'title': title,
         'url': url,
-        'width': 1200,
-        'height': 800,
+        'x': x,
+        'y': y,
+        'width': final_w,
+        'height': final_h,
+        'min_size': min_size,
         'resizable': True,
         'text_select': True,
     }
-    webview.create_window(**window_kwargs)
+    window = webview.create_window(**window_kwargs)
+
+    def _enforce_size():
+        # WebView2/WinForms can ignore the initial height under DPI scaling.
+        # Re-apply the clamped size once the native window is visible.
+        if window is None:
+            return
+        try:
+            if hasattr(window, 'set_window_size'):
+                window.set_window_size(final_w, final_h)
+            else:
+                window.resize(final_w, final_h)
+            window.move(x, y)
+        except Exception:
+            pass
+
+    try:
+        window.events.shown += _enforce_size
+    except Exception:
+        pass
+
     start_kwargs = {}
     if icon and Path(icon).is_file():
         start_kwargs['icon'] = icon
@@ -231,7 +459,15 @@ def launch(settings: dict | None = None, *, use_window: bool | None = None) -> N
     icon = resolve_icon(loaded, resource_root())
     try:
         if window:
-            open_window(app_name, url, icon)
+            open_window(
+                app_name,
+                url,
+                icon,
+                width=_as_positive_int(loaded.get('width'), DEFAULT_WINDOW_WIDTH),
+                height=_as_positive_int(loaded.get('height'), DEFAULT_WINDOW_HEIGHT),
+                min_width=loaded.get('min_width'),
+                min_height=loaded.get('min_height'),
+            )
         else:
             open_browser(url)
     finally:
