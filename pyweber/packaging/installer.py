@@ -111,6 +111,14 @@ def find_app_exe(destination: Path) -> Path:
     return preferred
 
 
+def find_app_icon(destination: Path) -> Path:
+    for name in ("icon.ico", "favicon.ico"):
+        path = destination / name
+        if path.is_file():
+            return path
+    return find_app_exe(destination)
+
+
 def webview2_present() -> bool:
     roots = [
         Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Microsoft" / "EdgeWebView" / "Application",
@@ -137,7 +145,7 @@ def webview2_present() -> bool:
 
 def register_uninstall(destination: Path) -> None:
     setup = destination / SETUP_NAME
-    icon = find_app_exe(destination)
+    icon = find_app_icon(destination)
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY) as key:
         winreg.SetValueEx(key, "DisplayName", 0, winreg.REG_SZ, APP_NAME)
         winreg.SetValueEx(key, "DisplayVersion", 0, winreg.REG_SZ, APP_VERSION)
@@ -205,12 +213,13 @@ def install(desktop: bool = True, progress=None) -> Path:
         progress(88, "A criar os atalhos…")
     copy_setup(destination)
     app_exe = find_app_exe(destination)
-    create_shortcut(start_menu_shortcut(), app_exe, destination, app_exe)
+    app_icon = find_app_icon(destination)
+    create_shortcut(start_menu_shortcut(), app_exe, destination, app_icon)
     setup = destination / SETUP_NAME
     if setup.is_file():
-        create_shortcut(uninstall_shortcut(), setup, destination, app_exe, "--desinstalar")
+        create_shortcut(uninstall_shortcut(), setup, destination, app_icon, "--desinstalar")
     if desktop:
-        create_shortcut(desktop_shortcut(), app_exe, destination, app_exe)
+        create_shortcut(desktop_shortcut(), app_exe, destination, app_icon)
     elif desktop_shortcut().exists():
         desktop_shortcut().unlink()
 
@@ -295,92 +304,143 @@ def run_gui() -> None:
     except Exception:
         pass
 
+    BG = "#f8fafc"
+    INK = "#0f172a"
+    MUTED = "#64748b"
+    LINE = "#e2e8f0"
+    ACCENT = "#2563eb"
+    ACCENT_HOVER = "#1d4ed8"
+
     root = tk.Tk()
     root.title("Instalar " + APP_NAME)
     root.resizable(False, False)
-    root.configure(bg="#f3f4f6")
+    root.configure(bg=BG)
 
-    width, height = 540, 380
+    width, height = 460, 340
     root.update_idletasks()
     x = max(0, (root.winfo_screenwidth() - width) // 2)
     y = max(0, (root.winfo_screenheight() - height) // 3)
     root.geometry(f"{width}x{height}+{x}+{y}")
 
-    header = tk.Frame(root, bg="#111827", height=78)
-    header.pack(fill="x")
-    header.pack_propagate(False)
-    tk.Label(header, text=APP_NAME, bg="#111827", fg="white", font=("Segoe UI", 18, "bold")).pack(
-        anchor="w", padx=24, pady=(14, 0)
+    style = ttk.Style(root)
+    try:
+        style.theme_use("clam")
+    except tk.TclError:
+        pass
+    style.configure("Setup.Horizontal.TProgressbar", troughcolor=LINE, background=ACCENT, thickness=4)
+    style.configure(
+        "Primary.TButton",
+        font=("Segoe UI Semibold", 9),
+        padding=(12, 4),
+        background=ACCENT,
+        foreground="#ffffff",
+        borderwidth=0,
+        focusthickness=0,
     )
+    style.map(
+        "Primary.TButton",
+        background=[("active", ACCENT_HOVER), ("disabled", "#93c5fd")],
+        foreground=[("disabled", "#eff6ff")],
+    )
+    style.configure(
+        "Ghost.TButton",
+        font=("Segoe UI", 9),
+        padding=(10, 4),
+        background=BG,
+        foreground=MUTED,
+        borderwidth=0,
+        focusthickness=0,
+    )
+    style.map("Ghost.TButton", foreground=[("active", INK), ("disabled", "#94a3b8")])
+
+    header = tk.Frame(root, bg=BG)
+    header.pack(fill="x", padx=28, pady=(22, 0))
+    tk.Label(header, text=APP_NAME, bg=BG, fg=INK, font=("Segoe UI Semibold", 16)).pack(anchor="w")
     tk.Label(
         header,
-        text=f"Instalação para este utilizador · v{APP_VERSION}",
-        bg="#111827",
-        fg="#93c5fd",
-        font=("Segoe UI", 10),
-    ).pack(anchor="w", padx=24)
+        text=f"Instalação para este utilizador  ·  v{APP_VERSION}",
+        bg=BG,
+        fg=MUTED,
+        font=("Segoe UI", 9),
+    ).pack(anchor="w", pady=(2, 0))
 
-    body = tk.Frame(root, bg="#f3f4f6")
-    body.pack(fill="both", expand=True, padx=24, pady=18)
+    body = tk.Frame(root, bg=BG)
+    body.pack(fill="both", expand=True, padx=28, pady=(14, 0))
 
     destination = install_dir()
     tk.Label(
         body,
-        text="Este instalador coloca o programa no computador. Não é necessário ter Python.",
-        bg="#f3f4f6",
-        fg="#111827",
-        font=("Segoe UI", 10),
-        wraplength=480,
+        text="O programa fica neste utilizador. Não é necessário ter Python.",
+        bg=BG,
+        fg=INK,
+        font=("Segoe UI", 9),
+        wraplength=400,
         justify="left",
     ).pack(anchor="w")
     tk.Label(
         body,
-        text=f"Pasta: {destination}\nEditor: {PUBLISHER}",
-        bg="#f3f4f6",
-        fg="#4b5563",
-        font=("Segoe UI", 9),
+        text=destination,
+        bg=BG,
+        fg=MUTED,
+        font=("Segoe UI", 8),
+        wraplength=400,
         justify="left",
-    ).pack(anchor="w", pady=(10, 8))
+    ).pack(anchor="w", pady=(6, 0))
 
     if not webview2_present():
         tk.Label(
             body,
-            text="O Microsoft Edge WebView2 não foi encontrado. A janela precisa dele para abrir.",
-            bg="#f3f4f6",
+            text="WebView2 não encontrado — a janela precisa do Microsoft Edge WebView2.",
+            bg=BG,
             fg="#b45309",
-            font=("Segoe UI", 9),
-            wraplength=480,
+            font=("Segoe UI", 8),
+            wraplength=400,
             justify="left",
-        ).pack(anchor="w")
+        ).pack(anchor="w", pady=(8, 0))
 
+    options = tk.Frame(body, bg=BG)
+    options.pack(anchor="w", fill="x", pady=(14, 0))
     desktop_var = tk.BooleanVar(value=True)
     open_var = tk.BooleanVar(value=True)
     tk.Checkbutton(
-        body,
-        text="Criar atalho no ambiente de trabalho",
+        options,
+        text="Atalho no ambiente de trabalho",
         variable=desktop_var,
-        bg="#f3f4f6",
-        activebackground="#f3f4f6",
+        bg=BG,
+        fg=INK,
+        activebackground=BG,
+        activeforeground=INK,
+        selectcolor=BG,
         font=("Segoe UI", 9),
+        highlightthickness=0,
+        bd=0,
     ).pack(anchor="w")
     tk.Checkbutton(
-        body,
-        text=f"Abrir {APP_NAME} depois de instalar",
+        options,
+        text=f"Abrir {APP_NAME} no fim",
         variable=open_var,
-        bg="#f3f4f6",
-        activebackground="#f3f4f6",
+        bg=BG,
+        fg=INK,
+        activebackground=BG,
+        activeforeground=INK,
+        selectcolor=BG,
         font=("Segoe UI", 9),
-    ).pack(anchor="w")
+        highlightthickness=0,
+        bd=0,
+    ).pack(anchor="w", pady=(2, 0))
 
-    status = tk.StringVar(value="Pronto para instalar.")
-    tk.Label(body, textvariable=status, bg="#f3f4f6", fg="#1d4ed8", font=("Segoe UI", 9)).pack(
-        anchor="w", pady=(12, 4)
+    status = tk.StringVar(value="Pronto para instalar")
+    tk.Label(body, textvariable=status, bg=BG, fg=MUTED, font=("Segoe UI", 8)).pack(
+        anchor="w", pady=(16, 4)
     )
-    bar = ttk.Progressbar(body, length=480, mode="determinate", maximum=100)
-    bar.pack(anchor="w")
+    bar = ttk.Progressbar(body, length=400, mode="determinate", maximum=100, style="Setup.Horizontal.TProgressbar")
+    bar.pack(anchor="w", fill="x")
 
-    actions = tk.Frame(body, bg="#f3f4f6")
-    actions.pack(fill="x", pady=(16, 0))
+    footer = tk.Frame(root, bg=BG)
+    footer.pack(fill="x", padx=28, pady=(18, 20))
+    tk.Frame(footer, bg=LINE, height=1).pack(fill="x", pady=(0, 12))
+    actions = tk.Frame(footer, bg=BG)
+    actions.pack(fill="x")
 
     def set_progress(value: int, message: str) -> None:
         bar["value"] = value
@@ -393,7 +453,7 @@ def run_gui() -> None:
         try:
             installed = install(desktop=desktop_var.get(), progress=set_progress)
         except Exception as exc:
-            status.set("A instalação não foi concluída.")
+            status.set("A instalação não foi concluída")
             install_button.configure(state="normal")
             cancel_button.configure(state="normal")
             messagebox.showerror("Instalar " + APP_NAME, str(exc))
@@ -409,32 +469,10 @@ def run_gui() -> None:
             "Para remover: Definições → Aplicações, ou o atalho Desinstalar.",
         )
 
-    install_button = tk.Button(
-        actions,
-        text="Instalar",
-        command=start_install,
-        bg="#1d4ed8",
-        fg="white",
-        activebackground="#1e40af",
-        activeforeground="white",
-        relief="flat",
-        padx=18,
-        pady=6,
-        font=("Segoe UI", 10, "bold"),
-    )
-    install_button.pack(side="right")
-    cancel_button = tk.Button(
-        actions,
-        text="Cancelar",
-        command=root.destroy,
-        bg="#e5e7eb",
-        fg="#111827",
-        relief="flat",
-        padx=14,
-        pady=6,
-        font=("Segoe UI", 10),
-    )
-    cancel_button.pack(side="right", padx=(0, 8))
+    cancel_button = ttk.Button(actions, text="Cancelar", style="Ghost.TButton", command=root.destroy)
+    cancel_button.pack(side="right")
+    install_button = ttk.Button(actions, text="Instalar", style="Primary.TButton", command=start_install)
+    install_button.pack(side="right", padx=(0, 6))
 
     root.mainloop()
 

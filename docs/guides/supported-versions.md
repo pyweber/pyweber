@@ -4,7 +4,8 @@
 
 | Versions | Status |
 |----------|--------|
-| **1.9.3 (latest)** | Recommended |
+| **1.9.4 (latest)** | Recommended |
+| **1.9.3** | Supported |
 | **1.9.2** | Supported |
 | **1.8.0 – 1.8.2** | Upgrade to 1.8.3 — dynamic responses could be cached publicly |
 | **1.7.x** | Supported; prefer upgrading to 1.8.3 |

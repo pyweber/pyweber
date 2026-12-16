@@ -6,6 +6,9 @@
 !!! tip "Changed in 1.9.3"
     Remote (`--url`) builds ship a thin window shell only — local project modules are not included. Ownership checks require `allowed_hosts`, a well-known proof file, or `--allow-foreign-url`.
 
+!!! tip "Changed in 1.9.4"
+    Compact installer UI; remote builds fetch the site favicon (fallback: Pyweber favicon).
+
 Pyweber can package a project so it opens on a computer without requiring the user to install Python. The build runs on the target system: Windows produces the Windows application, macOS produces the macOS bundle, and Linux produces the Linux folder.
 
 The output is written to `dist/`. Close a running copy of the application before building it again.
@@ -140,7 +143,10 @@ Optional metadata in config:
 name = "MinhaApp"
 version = "1.2.0"
 publisher = "A Sua Empresa"
+icon = "src/assets/favicon.ico"
 ```
+
+Icon order *(1.9.4)*: configured `[build].icon` → for remote builds, favicon from the site → bundled Pyweber favicon.
 
 ## Mobile
 

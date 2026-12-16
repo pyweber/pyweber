@@ -198,6 +198,8 @@ def test_installer_script_and_payload(tmp_path):
     assert 'UninstallString' in text
     assert '--desinstalar' in text
     assert 'start_menu_shortcut' in text
+    assert 'Primary.TButton' in text
+    assert 'Ghost.TButton' in text
 
 
 @pytest.mark.packaging

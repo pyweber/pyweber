@@ -37,7 +37,7 @@ Practical topics not covered in the API reference:
 | [Database](guides/database.md) | Optional SQLAlchemy 2 + Alembic (`pyweber[db]`) *(Added in 1.6)* |
 | [Session backends](guides/session-backends.md) | Memory / Redis for multi-replica WS *(Added in 1.6)* |
 | [Deployment](guides/deployment.md) | ASGI, HTTPS, production |
-| [Desktop applications](guides/desktop.md) | `pyweber build`, local and remote windows *(Added in 1.9.2, ownership + remote shell in 1.9.3)* |
+| [Desktop applications](guides/desktop.md) | `pyweber build`, local and remote windows *(Added in 1.9.2; ownership/shell in 1.9.3; icons/installer UI in 1.9.4)* |
 | [Supported versions](guides/supported-versions.md) | Security policy; yank ≤1.3.1 |
 | [Deprecations](guides/deprecations.md) | What leaves in **2.0** |
 

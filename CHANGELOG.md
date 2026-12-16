@@ -1,5 +1,12 @@
 # PyWeber Changelog
 
+## [1.9.4] - 2026-12-16
+
+### Changed
+
+- **Installer UI** — Setup window uses compact ttk buttons and a lighter layout instead of oversized flat buttons.
+- **Desktop icons** — remote builds pull the site favicon when possible; if none is available (local or remote), the packaged Pyweber favicon is used.
+
 ## [1.9.3] - 2026-12-15
 
 ### Added

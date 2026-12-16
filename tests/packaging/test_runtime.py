@@ -33,6 +33,12 @@ def _restore_process_state():
 from pyweber.core.element import Element
 from pyweber.models.create_app import CreateApp
 from pyweber.packaging.build import _as_bool, _collect_datas, _locate_artifact, _modules_from_protected, _read_build_settings, build_desktop
+from pyweber.packaging.icons import (
+    _icon_hrefs_from_html,
+    ensure_stage_icon,
+    pyweber_favicon_path,
+    write_bytes_as_ico,
+)
 from pyweber.packaging.installer import build_windows_installer
 from pyweber.packaging.integrity import IntegrityError, verify_manifest, write_manifest
 from pyweber.packaging.paths import resolve_existing, resolve_read_path, resource_root, user_data_dir
@@ -380,11 +386,44 @@ def test_build_settings_from_config(monkeypatch, tmp_path):
     assert _locate_artifact(dist, 'Missing', False) is None
 
 
+def test_icon_helpers_and_stage_fallback(tmp_path, monkeypatch):
+    html = '''
+    <html><head>
+      <link rel="icon" href="/assets/logo.png">
+      <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    </head></html>
+    '''
+    hrefs = _icon_hrefs_from_html(html, 'https://app.exemplo.com/')
+    assert hrefs[0].endswith('/apple-touch-icon.png')
+    assert any(item.endswith('/assets/logo.png') for item in hrefs)
+
+    from io import BytesIO
+
+    from PIL import Image
+
+    buffer = BytesIO()
+    Image.new('RGBA', (32, 32), (37, 99, 235, 255)).save(buffer, format='PNG')
+    dest = tmp_path / 'out.ico'
+    assert write_bytes_as_ico(buffer.getvalue(), dest, 'image/png') == dest
+    assert dest.is_file() and dest.stat().st_size > 0
+
+    stage = tmp_path / 'stage'
+    stage.mkdir()
+    monkeypatch.setattr(
+        'pyweber.packaging.icons.fetch_remote_favicon',
+        lambda url, destination, timeout=6.0: None,
+    )
+    fallback = ensure_stage_icon(stage, remote_url='https://app.exemplo.com')
+    assert fallback is not None
+    assert fallback == stage / 'icon.ico'
+    assert pyweber_favicon_path().is_file()
+
+
 def test_build_remote_and_config_include_string(monkeypatch, tmp_path):
     (tmp_path / 'main.py').write_text('app = None\n', encoding='utf-8')
     icon = tmp_path / 'src' / 'assets'
     icon.mkdir(parents=True)
-    (icon / 'favicon.ico').write_bytes(b'ico')
+    (icon / 'favicon.ico').write_bytes(b'\x00\x00\x01\x00' + b'\x00' * 20)
     cfg = tmp_path / '.pyweber'
     cfg.mkdir()
     (cfg / 'config.toml').write_text(
@@ -393,6 +432,10 @@ def test_build_remote_and_config_include_string(monkeypatch, tmp_path):
         encoding='utf-8',
     )
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        'pyweber.packaging.icons.fetch_remote_favicon',
+        lambda url, destination, timeout=6.0: None,
+    )
     # Seed a local package that must NOT be copied into a remote shell stage.
     pkg = tmp_path / 'app'
     pkg.mkdir()
@@ -405,6 +448,8 @@ def test_build_remote_and_config_include_string(monkeypatch, tmp_path):
     assert data['mode'] == 'remote'
     assert data['width'] == 1000
     assert data['height'] == 640
+    assert data['icon'] == 'icon.ico'
+    assert (stage / 'icon.ico').is_file()
     assert not (stage / 'app').exists()
     assert not (stage / 'templates').exists()
     build_desktop('WindowApp', window=True, onefile=True, run_freezer=False)

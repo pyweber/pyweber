@@ -6,6 +6,13 @@ Feature pages also use **Added in X.Y** tips — see [Doc conventions](guides/do
 
 ---
 
+## 1.9.4 — 2026-12-16
+
+### Changed
+
+- Installer UI uses compact modern buttons.
+- Remote builds fetch the site favicon; otherwise the Pyweber favicon is packaged.
+
 ## 1.9.3 — 2026-12-15
 
 ### New

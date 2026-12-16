@@ -9,6 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from pyweber.packaging.icons import ensure_stage_icon
 from pyweber.packaging.installer import build_windows_installer
 from pyweber.packaging.platform import (
     current_platform,
@@ -180,8 +181,11 @@ def build_desktop(
         stage_project(root, stage, list(include))
         hidden = hidden_imports_for(stage)
 
-    if icon_path and icon_path.is_file():
-        shutil.copy2(icon_path, stage / ('icon.ico' if icon_path.suffix.lower() == '.ico' else icon_path.name))
+    stage_icon = ensure_stage_icon(
+        stage,
+        configured=icon_path if icon_path and icon_path.is_file() else None,
+        remote_url=remote if mode == 'remote' else None,
+    )
 
     def _positive_int(value, default: int) -> int:
         try:
@@ -201,7 +205,7 @@ def build_desktop(
         'min_width': _positive_int(settings.get('min_width'), 640),
         'min_height': _positive_int(settings.get('min_height'), 420),
         'route': str(settings.get('route') or '/'),
-        'icon': 'icon.ico' if (stage / 'icon.ico').is_file() else icon_value,
+        'icon': 'icon.ico' if stage_icon is not None else icon_value,
     }
     (stage / 'desktop.json').write_text(json.dumps(desktop, indent=2), encoding='utf-8')
     (stage / 'pyweber_desktop_entry.py').write_text(ENTRY_SOURCE, encoding='utf-8')
@@ -213,13 +217,14 @@ def build_desktop(
     dist_dir.mkdir(parents=True, exist_ok=True)
     work_dir.mkdir(parents=True, exist_ok=True)
 
+    resolved_icon = stage_icon if stage_icon is not None and stage_icon.is_file() else None
     command = pyinstaller_command(
         name=name,
         entry=stage / 'pyweber_desktop_entry.py',
         stage=stage,
         dist_dir=dist_dir,
         work_dir=work_dir,
-        icon=(stage / 'icon.ico') if (stage / 'icon.ico').is_file() else icon_path,
+        icon=resolved_icon,
         onefile=use_onefile,
         windowed=True,
         hidden_imports=hidden,
@@ -262,7 +267,7 @@ def build_desktop(
             app_dir=produced,
             work_dir=work_dir,
             dist_dir=dist_dir,
-            icon=icon_path if icon_path and icon_path.is_file() else None,
+            icon=resolved_icon,
             app_version=str(settings.get('version') or '1.0.0'),
             publisher=str(settings.get('publisher') or name),
         )
