@@ -292,12 +292,14 @@ def test_open_window_uses_webview(monkeypatch, tmp_path):
     )
     icon = tmp_path / 'icon.ico'
     icon.write_bytes(b'ico')
-    open_window('Demo', 'http://127.0.0.1:9/', str(icon), width=1100, height=700)
+    open_window('Demo', 'http://127.0.0.1:9/', str(icon), width=1100, height=700, nav_chrome='bar')
     kwargs = fake.create_window.call_args.kwargs
     assert kwargs['width'] == 1100
     assert kwargs['height'] == 700
     assert kwargs['min_size'][0] <= 1100
     assert 'x' in kwargs and 'y' in kwargs
+    assert kwargs['js_api'] is not None
+    assert kwargs['js_api'].nav_mode() == 'bar'
     fake.start.assert_called()
     def start_without_icon(*args, **kwargs):
         if kwargs:
@@ -428,7 +430,7 @@ def test_build_remote_and_config_include_string(monkeypatch, tmp_path):
     cfg.mkdir()
     (cfg / 'config.toml').write_text(
         '[build]\ninclude = "templates, src"\nicon = "src/assets/favicon.ico"\n'
-        'width = 1000\nheight = 640\nallowed_hosts = ["app.exemplo.com"]\n',
+        'width = 1000\nheight = 640\nnav_chrome = "icons"\nallowed_hosts = ["app.exemplo.com"]\n',
         encoding='utf-8',
     )
     monkeypatch.chdir(tmp_path)
@@ -449,6 +451,7 @@ def test_build_remote_and_config_include_string(monkeypatch, tmp_path):
     assert data['width'] == 1000
     assert data['height'] == 640
     assert data['icon'] == 'icon.ico'
+    assert data['nav_chrome'] == 'icons'
     assert (stage / 'icon.ico').is_file()
     assert not (stage / 'app').exists()
     assert not (stage / 'templates').exists()

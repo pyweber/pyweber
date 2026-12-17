@@ -350,6 +350,7 @@ def open_window(
     height: int | None = None,
     min_width: int | None = None,
     min_height: int | None = None,
+    nav_chrome: str | None = None,
 ) -> None:
     try:
         import webview
@@ -357,7 +358,16 @@ def open_window(
         open_browser(url)
         return
 
+    from pyweber.packaging.desktop_bridge import (
+        DesktopJsApi,
+        attach_desktop_bridge,
+        normalize_nav_chrome,
+    )
+
     webview.settings['ALLOW_DOWNLOADS'] = True
+    webview.settings['OPEN_EXTERNAL_LINKS_IN_BROWSER'] = True
+    chrome = normalize_nav_chrome(nav_chrome)
+    api = DesktopJsApi(home_url=url, nav_chrome=chrome)
     x, y, final_w, final_h, min_size = window_geometry(
         width,
         height,
@@ -374,8 +384,10 @@ def open_window(
         'min_size': min_size,
         'resizable': True,
         'text_select': True,
+        'js_api': api,
     }
     window = webview.create_window(**window_kwargs)
+    attach_desktop_bridge(window, home_url=url, nav_chrome=chrome, api=api)
 
     def _enforce_size():
         # WebView2/WinForms can ignore the initial height under DPI scaling.
@@ -467,6 +479,7 @@ def launch(settings: dict | None = None, *, use_window: bool | None = None) -> N
                 height=_as_positive_int(loaded.get('height'), DEFAULT_WINDOW_HEIGHT),
                 min_width=loaded.get('min_width'),
                 min_height=loaded.get('min_height'),
+                nav_chrome=loaded.get('nav_chrome'),
             )
         else:
             open_browser(url)

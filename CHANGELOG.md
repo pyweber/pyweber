@@ -1,5 +1,13 @@
 # PyWeber Changelog
 
+## [1.9.5] - 2026-12-17
+
+### Added
+
+- **Desktop nav chrome** — `[build].nav_chrome` chooses `shortcuts` (default), `icons` (floating cluster), or `bar` (collapsible top bar). Keyboard/mouse history shortcuts always work.
+- **External documents** — PDFs and Office/OpenDocument links open in the system browser instead of replacing the WebView page.
+- **One-time browser handoff** — opt-in `POST /_pyweber/desktop/handoff` mints a single-use token; redeem sets the session cookie in the system browser. Without the endpoint, external opens work as before (re-login).
+
 ## [1.9.4] - 2026-12-16
 
 ### Changed

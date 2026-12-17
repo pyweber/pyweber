@@ -6,6 +6,13 @@ Feature pages also use **Added in X.Y** tips — see [Doc conventions](guides/do
 
 ---
 
+## 1.9.5 — 2026-12-17
+
+### New
+
+- Desktop `nav_chrome`: `shortcuts` | `icons` | `bar` (collapsible).
+- Documents open outside the WebView; optional one-time handoff token for the system browser.
+
 ## 1.9.4 — 2026-12-16
 
 ### Changed

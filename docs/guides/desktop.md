@@ -9,6 +9,9 @@
 !!! tip "Changed in 1.9.4"
     Compact installer UI; remote builds fetch the site favicon (fallback: Pyweber favicon).
 
+!!! tip "Added in 1.9.5"
+    Configurable nav chrome (`shortcuts` / `icons` / `bar`), documents open externally, optional one-time browser handoff token.
+
 Pyweber can package a project so it opens on a computer without requiring the user to install Python. The build runs on the target system: Windows produces the Windows application, macOS produces the macOS bundle, and Linux produces the Linux folder.
 
 The output is written to `dist/`. Close a running copy of the application before building it again.
@@ -68,6 +71,7 @@ min_width = 640
 min_height = 420
 allowed_hosts = ["app.exemplo.com"]
 verify_remote = false
+nav_chrome = "shortcuts"
 version = "1.0.0"
 publisher = "A Sua Empresa"
 icon = "src/assets/favicon.ico"
@@ -77,6 +81,28 @@ onefile = false
 ```
 
 `width` and `height` set the opening size. The window is centered in the screen work area and never opens larger than the usable desktop (taskbar excluded). On Windows, the size is re-applied after show so DPI scaling cannot ignore the height.
+
+### Navigation chrome (`nav_chrome`)
+
+| Value | Behaviour |
+| --- | --- |
+| `shortcuts` (default) | Only `Alt+←/→` (macOS `⌘[` / `⌘]` ) and mouse back/forward buttons |
+| `icons` | Floating icon cluster (back / forward / home), edge-peek when collapsed |
+| `bar` | Thin top bar, collapsible to a handle |
+
+Shortcuts always work in every mode. Chrome is injected in a Shadow DOM so it does not fight the app CSS.
+
+### Documents and external links
+
+PDF and Office/OpenDocument links open in the **system browser** (or default app), not inside the WebView — so the app page is not replaced.
+
+### One-time browser handoff (opt-in)
+
+When the desktop shell opens an external URL, it tries:
+
+`POST /_pyweber/desktop/handoff` with the WebView session cookies and `{ "url": "...", "purpose": "external_open" }`.
+
+Success response: `{ "token": "<opaque>", "expires_in": 60 }` — **single use**, short TTL. The browser opens `url?pyweber_desktop_token=...`. The server must redeem once (local apps: `GET /_pyweber/desktop/handoff/redeem?token=...`), set the session cookie, and redirect to a clean URL. Reusing the token fails. If mint fails (404/timeout), the URL opens without a token (user may need to sign in again).
 
 ## Remote URL ownership
 

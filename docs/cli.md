@@ -237,6 +237,7 @@ min_width = 640
 min_height = 420
 allowed_hosts = ["app.exemplo.com"]
 verify_remote = false
+nav_chrome = "shortcuts"
 version = "1.0.0"
 publisher = "A Sua Empresa"
 icon = "src/assets/favicon.ico"

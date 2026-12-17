@@ -9,6 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from pyweber.packaging.desktop_bridge import normalize_nav_chrome
 from pyweber.packaging.icons import ensure_stage_icon
 from pyweber.packaging.installer import build_windows_installer
 from pyweber.packaging.platform import (
@@ -52,6 +53,7 @@ def _read_build_settings() -> dict:
         'verify_remote': None,
         'version': '1.0.0',
         'publisher': '',
+        'nav_chrome': 'shortcuts',
     }
     config_path = Path('.pyweber') / 'config.toml'
     if not config_path.is_file():
@@ -204,6 +206,7 @@ def build_desktop(
         'height': _positive_int(settings.get('height'), 800),
         'min_width': _positive_int(settings.get('min_width'), 640),
         'min_height': _positive_int(settings.get('min_height'), 420),
+        'nav_chrome': normalize_nav_chrome(settings.get('nav_chrome')),
         'route': str(settings.get('route') or '/'),
         'icon': 'icon.ico' if stage_icon is not None else icon_value,
     }

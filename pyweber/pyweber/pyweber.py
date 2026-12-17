@@ -28,6 +28,8 @@ from pyweber.models.context import (
     reset_cookie_manager,
 )
 from pyweber.models.handoff import handoff_registry, inject_handoff_token
+from pyweber.models.desktop_handoff import mint_handoff_handler as _desktop_mint_handoff
+from pyweber.models.desktop_handoff import redeem_handoff_handler as _desktop_redeem_handoff
 
 from pyweber.models.middleware import MiddlewareManager
 from pyweber.models.error_pages import ErrorPages
@@ -905,7 +907,27 @@ class Pyweber(
                     content_type=ContentTypes.js,
                     security=[],
                     include_in_schema=False,
-                )
+                ),
+                Route(
+                    route='/_pyweber/desktop/handoff',
+                    template=_desktop_mint_handoff,
+                    title='Desktop handoff mint',
+                    process_response=False,
+                    methods=['post'],
+                    content_type=ContentTypes.json,
+                    security=[],
+                    include_in_schema=False,
+                ),
+                Route(
+                    route='/_pyweber/desktop/handoff/redeem',
+                    template=_desktop_redeem_handoff,
+                    title='Desktop handoff redeem',
+                    process_response=False,
+                    methods=['get'],
+                    content_type=ContentTypes.html,
+                    security=[],
+                    include_in_schema=False,
+                ),
             ]
         )
 
