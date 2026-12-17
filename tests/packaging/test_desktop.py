@@ -143,6 +143,7 @@ def test_build_parser_accepts_options():
         '--installer',
         '--onefile',
         '--nav-chrome', 'icons',
+        '--persist-session',
     ])
     assert args.command == 'build'
     assert args.project_name == 'Demo'
@@ -152,12 +153,14 @@ def test_build_parser_accepts_options():
     assert args.browser is True
     assert args.installer is True
     assert args.nav_chrome == 'icons'
+    assert args.persist_session is True
     desktop = cli.parser.parse_args([
         'desktop', '--browser', '--file', 'main.py', '--nav-chrome', 'bar',
     ])
     assert desktop.command == 'desktop'
     assert desktop.browser is True
     assert desktop.nav_chrome == 'bar'
+    assert desktop.persist_session is False
 
 
 def test_build_project_stages_without_freezer(tmp_path, monkeypatch):
@@ -173,6 +176,7 @@ def test_build_project_stages_without_freezer(tmp_path, monkeypatch):
     assert data['mode'] == 'local'
     assert data['name'] == 'DemoApp'
     assert data['nav_chrome'] == 'bar'
+    assert data['persist_session'] is False
     assert (stage / 'main.py').exists()
     assert (stage / 'pyweber_protected' / 'main.pyc').is_file()
 

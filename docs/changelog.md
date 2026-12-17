@@ -6,6 +6,12 @@ Feature pages also use **Added in X.Y** tips — see [Doc conventions](guides/do
 
 ---
 
+## 1.9.6 — 2026-12-17
+
+### New
+
+- Desktop can keep login/session cookies between launches (`persist_session` / `--persist-session`; off by default).
+
 ## 1.9.5 — 2026-12-17
 
 ### New

@@ -233,6 +233,53 @@ def import_entry(entry: str):
     return importlib.import_module(module_name)
 
 
+DEFAULT_WINDOW_WIDTH = 1200
+DEFAULT_WINDOW_HEIGHT = 800
+
+
+def _as_bool(value, default: bool = False) -> bool:
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return value
+    return str(value).strip().lower() not in {'0', 'false', 'no', 'off', ''}
+
+
+def _as_positive_int(value, default: int) -> int:
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return default
+    return number if number > 0 else default
+
+
+def _read_saved_port(app_name: str) -> int | None:
+    path = user_data_dir(app_name) / 'desktop.port'
+    if not path.is_file():
+        return None
+    try:
+        port = int(path.read_text(encoding='utf-8').strip())
+    except (OSError, ValueError):
+        return None
+    return port if 1 <= port <= 65535 else None
+
+
+def _write_saved_port(app_name: str, port: int) -> None:
+    folder = user_data_dir(app_name)
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / 'desktop.port').write_text(str(int(port)), encoding='utf-8')
+    except OSError:
+        pass
+
+
+def webview_storage_path(app_name: str) -> Path:
+    """Per-app folder for WebView cookies / localStorage between launches."""
+    path = user_data_dir(app_name) / 'webview'
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def start_local_app(settings: dict) -> tuple[object, str]:
     """Start the local server on loopback and return (app runner, URL)."""
     from pyweber.config.config import config
@@ -244,9 +291,23 @@ def start_local_app(settings: dict) -> tuple[object, str]:
     entry = str(settings.get('entry') or 'main.py')
     import_entry(entry)
 
+    app_name = str(settings.get('name') or 'Pyweber')
     route = str(settings.get('route') or config.get('server', 'route') or '/')
-    runner = CreateApp(target=None, reload_mode=False, host=LOCAL_HOST, port=0, route=route)
-    port = runner.start_background(host=LOCAL_HOST, port=0, route=route)
+    persist = _as_bool(settings.get('persist_session'), False)
+    preferred = _as_positive_int(settings.get('port'), 0)
+    if persist and not preferred:
+        preferred = _read_saved_port(app_name) or 0
+    runner = CreateApp(target=None, reload_mode=False, host=LOCAL_HOST, port=preferred, route=route)
+    try:
+        port = runner.start_background(host=LOCAL_HOST, port=preferred, route=route)
+    except Exception:
+        if preferred:
+            runner = CreateApp(target=None, reload_mode=False, host=LOCAL_HOST, port=0, route=route)
+            port = runner.start_background(host=LOCAL_HOST, port=0, route=route)
+        else:
+            raise
+    if persist:
+        _write_saved_port(app_name, port)
     url = f'http://{LOCAL_HOST}:{port}{route if route.startswith("/") else "/" + route}'
     return runner, url
 
@@ -258,18 +319,6 @@ def open_browser(url: str) -> None:
             time.sleep(0.5)
     except KeyboardInterrupt:
         return
-
-
-DEFAULT_WINDOW_WIDTH = 1200
-DEFAULT_WINDOW_HEIGHT = 800
-
-
-def _as_positive_int(value, default: int) -> int:
-    try:
-        number = int(value)
-    except (TypeError, ValueError):
-        return default
-    return number if number > 0 else default
 
 
 def work_area() -> tuple[int, int, int, int]:
@@ -351,6 +400,7 @@ def open_window(
     min_width: int | None = None,
     min_height: int | None = None,
     nav_chrome: str | None = None,
+    persist_session: bool = False,
 ) -> None:
     try:
         import webview
@@ -408,13 +458,27 @@ def open_window(
     except Exception:
         pass
 
-    start_kwargs = {}
+    start_kwargs: dict = {
+        # pywebview defaults to private_mode=True, which wipes cookies each launch.
+        'private_mode': not bool(persist_session),
+    }
+    if persist_session:
+        start_kwargs['storage_path'] = str(webview_storage_path(title))
     if icon and Path(icon).is_file():
         start_kwargs['icon'] = icon
     try:
         webview.start(**start_kwargs)
     except TypeError:
-        webview.start()
+        # Older pywebview: drop unknown kwargs progressively.
+        for key in ('icon', 'storage_path', 'private_mode'):
+            start_kwargs.pop(key, None)
+            try:
+                webview.start(**start_kwargs)
+                break
+            except TypeError:
+                continue
+        else:
+            webview.start()
 
 
 def resolve_icon(settings: dict, root: Path) -> str | None:
@@ -480,6 +544,7 @@ def launch(settings: dict | None = None, *, use_window: bool | None = None) -> N
                 min_width=loaded.get('min_width'),
                 min_height=loaded.get('min_height'),
                 nav_chrome=loaded.get('nav_chrome'),
+                persist_session=_as_bool(loaded.get('persist_session'), False),
             )
         else:
             open_browser(url)
@@ -494,6 +559,7 @@ def launch_from_cli(
     browser: bool = False,
     name: str | None = None,
     nav_chrome: str | None = None,
+    persist_session: bool | None = None,
 ) -> None:
     from pyweber.packaging.desktop_bridge import normalize_nav_chrome
 
@@ -506,6 +572,8 @@ def launch_from_cli(
         'route': '/',
         'nav_chrome': normalize_nav_chrome(nav_chrome),
     }
+    if persist_session is not None:
+        settings['persist_session'] = persist_session
     # Source preview uses the current project directory as the resource root.
     os.environ['PYWEBER_RESOURCE_ROOT'] = str(Path.cwd())
     launch(settings, use_window=not browser)

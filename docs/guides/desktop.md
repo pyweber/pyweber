@@ -72,6 +72,7 @@ min_height = 420
 allowed_hosts = ["app.exemplo.com"]
 verify_remote = false
 nav_chrome = "shortcuts"
+persist_session = false
 version = "1.0.0"
 publisher = "A Sua Empresa"
 icon = "src/assets/favicon.ico"
@@ -91,6 +92,13 @@ onefile = false
 | `bar` | Thin top bar, collapsible to a handle |
 
 Set in `[build].nav_chrome` or on the CLI (`pyweber build --nav-chrome icons`, `pyweber desktop --nav-chrome bar`). The CLI flag overrides the config for that run. Shortcuts always work in every mode. Chrome is injected in a Shadow DOM so it does not fight the app CSS.
+
+### Session persistence
+
+!!! tip "Added in 1.9.6"
+    Opt-in session persistence for desktop WebViews.
+
+By default the desktop WebView runs in **private mode** (cookies cleared on close). Enable persistence with `[build].persist_session = true` or `pyweber build --persist-session` / `pyweber desktop --persist-session`. Data is stored under the per-user app folder (`…/<AppName>/webview`). Local apps then also reuse a saved loopback port so cookies stay bound to the same origin. Cookie lifetime still follows what your server sets (`Max-Age` / `Expires`).
 
 ### Documents and external links
 

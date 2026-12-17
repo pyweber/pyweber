@@ -54,6 +54,7 @@ def _read_build_settings() -> dict:
         'version': '1.0.0',
         'publisher': '',
         'nav_chrome': 'shortcuts',
+        'persist_session': False,
     }
     config_path = Path('.pyweber') / 'config.toml'
     if not config_path.is_file():
@@ -126,6 +127,7 @@ def build_desktop(
     onefile: bool = False,
     entry: str | None = None,
     nav_chrome: str | None = None,
+    persist_session: bool | None = None,
     source: Path | None = None,
     run_freezer: bool = True,
     allow_foreign_url: bool = False,
@@ -209,6 +211,11 @@ def build_desktop(
         'min_height': _positive_int(settings.get('min_height'), 420),
         'nav_chrome': normalize_nav_chrome(
             nav_chrome if nav_chrome is not None else settings.get('nav_chrome')
+        ),
+        'persist_session': (
+            bool(persist_session)
+            if persist_session is not None
+            else _as_bool(settings.get('persist_session', False))
         ),
         'route': str(settings.get('route') or '/'),
         'icon': 'icon.ico' if stage_icon is not None else icon_value,

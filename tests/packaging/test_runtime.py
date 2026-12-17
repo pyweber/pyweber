@@ -300,10 +300,20 @@ def test_open_window_uses_webview(monkeypatch, tmp_path):
     assert 'x' in kwargs and 'y' in kwargs
     assert kwargs['js_api'] is not None
     assert kwargs['js_api'].nav_mode() == 'bar'
+    start_kwargs = fake.start.call_args.kwargs
+    assert start_kwargs.get('private_mode') is True
+    assert 'storage_path' not in start_kwargs
     fake.start.assert_called()
+
+    fake.start.reset_mock()
+    open_window('Demo', 'http://127.0.0.1:9/', str(icon), persist_session=True)
+    assert fake.start.call_args.kwargs.get('private_mode') is False
+    assert 'webview' in str(fake.start.call_args.kwargs.get('storage_path', ''))
+
     def start_without_icon(*args, **kwargs):
-        if kwargs:
+        if 'icon' in kwargs:
             raise TypeError('icon unsupported')
+        return None
 
     fake.start.side_effect = start_without_icon
     open_window('Demo', 'http://127.0.0.1:9/', str(icon))

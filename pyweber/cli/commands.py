@@ -252,6 +252,11 @@ class CLI:
             default=None,
             help='Desktop navigation chrome: shortcuts (default), icons, or bar',
         )
+        build_parser.add_argument(
+            '--persist-session',
+            action='store_true',
+            help='Keep cookies/session between app launches (off by default)',
+        )
 
         desktop_parser = self.subparsers.add_parser(
             'desktop',
@@ -266,6 +271,11 @@ class CLI:
             choices=['shortcuts', 'icons', 'bar'],
             default=None,
             help='Desktop navigation chrome: shortcuts (default), icons, or bar',
+        )
+        desktop_parser.add_argument(
+            '--persist-session',
+            action='store_true',
+            help='Keep cookies/session between app launches (off by default)',
         )
 
     
@@ -348,6 +358,9 @@ class CLI:
                     onefile=getattr(args, 'onefile', False),
                     entry=getattr(args, 'entry', None),
                     nav_chrome=getattr(args, 'nav_chrome', None),
+                    persist_session=(
+                        True if getattr(args, 'persist_session', False) else None
+                    ),
                 )
 
             elif args.command == 'desktop':
@@ -357,6 +370,9 @@ class CLI:
                     browser=getattr(args, 'browser', False),
                     project_name=getattr(args, 'project_name', None),
                     nav_chrome=getattr(args, 'nav_chrome', None),
+                    persist_session=(
+                        True if getattr(args, 'persist_session', False) else None
+                    ),
                 )
 
             elif args.command == 'db':
@@ -604,10 +620,18 @@ class CommandFunctions:
         browser: bool = False,
         project_name: str | None = None,
         nav_chrome: str | None = None,
+        persist_session: bool | None = None,
     ):
         from pyweber.packaging.runtime import launch_from_cli
 
-        launch_from_cli(file=file, url=url, browser=browser, name=project_name, nav_chrome=nav_chrome)
+        launch_from_cli(
+            file=file,
+            url=url,
+            browser=browser,
+            name=project_name,
+            nav_chrome=nav_chrome,
+            persist_session=persist_session,
+        )
     
     def generate_mkcert(self, **kwargs):
         """Generate a locally-trusted certificate using mkcert"""

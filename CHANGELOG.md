@@ -1,5 +1,11 @@
 # PyWeber Changelog
 
+## [1.9.6] - 2026-12-17
+
+### Added
+
+- **Desktop session persistence (opt-in)** — keep WebView cookies/site storage between launches with `[build].persist_session = true` or `--persist-session` (off by default, private WebView). Data lives under the per-app user folder (`…/webview`). Local mode reuses a saved loopback port when persistence is on so cookies keep matching.
+
 ## [1.9.5] - 2026-12-17
 
 ### Added

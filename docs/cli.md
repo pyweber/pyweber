@@ -176,13 +176,14 @@ pyweber build --installer
 | `--entry` | Entry file, default `main.py` |
 | `--url` | Open this `https` address instead of the local server |
 | `--nav-chrome` | `shortcuts` (default), `icons`, or `bar` — overrides `[build].nav_chrome` |
+| `--persist-session` | Keep cookies between launches (off by default) |
 | `--protect` | `bytecode` (default) or `native` |
 | `--browser` | Open the system browser |
 | `--window` | Force the native window |
 | `--onefile` | Produce a single executable |
 | `--installer` | Also write a per-user Windows Setup/Uninstall (Start Menu + Apps & features) |
 
-`pyweber desktop` accepts `--file`, `--url`, `--browser`, `--project-name` and `--nav-chrome`.
+`pyweber desktop` accepts `--file`, `--url`, `--browser`, `--project-name`, `--nav-chrome` and `--persist-session`.
 
 See [Desktop applications](guides/desktop.md) for local mode, remote URLs, protection and platform output.
 
@@ -240,6 +241,7 @@ min_height = 420
 allowed_hosts = ["app.exemplo.com"]
 verify_remote = false
 nav_chrome = "shortcuts"
+persist_session = false
 version = "1.0.0"
 publisher = "A Sua Empresa"
 icon = "src/assets/favicon.ico"
