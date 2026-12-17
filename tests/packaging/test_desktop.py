@@ -142,6 +142,7 @@ def test_build_parser_accepts_options():
         '--browser',
         '--installer',
         '--onefile',
+        '--nav-chrome', 'icons',
     ])
     assert args.command == 'build'
     assert args.project_name == 'Demo'
@@ -150,9 +151,13 @@ def test_build_parser_accepts_options():
     assert args.protect == 'native'
     assert args.browser is True
     assert args.installer is True
-    desktop = cli.parser.parse_args(['desktop', '--browser', '--file', 'main.py'])
+    assert args.nav_chrome == 'icons'
+    desktop = cli.parser.parse_args([
+        'desktop', '--browser', '--file', 'main.py', '--nav-chrome', 'bar',
+    ])
     assert desktop.command == 'desktop'
     assert desktop.browser is True
+    assert desktop.nav_chrome == 'bar'
 
 
 def test_build_project_stages_without_freezer(tmp_path, monkeypatch):
@@ -160,13 +165,14 @@ def test_build_project_stages_without_freezer(tmp_path, monkeypatch):
     (tmp_path / 'templates').mkdir()
     (tmp_path / 'templates' / 'index.html').write_text('<html></html>', encoding='utf-8')
     monkeypatch.chdir(tmp_path)
-    artifact = build_desktop('DemoApp', run_freezer=False)
+    artifact = build_desktop('DemoApp', run_freezer=False, nav_chrome='bar')
     assert artifact == tmp_path / 'dist' / 'DemoApp' or artifact.name.startswith('DemoApp')
     stage = tmp_path / 'build' / 'pyweber-stage'
     assert (stage / 'desktop.json').is_file()
     data = json.loads((stage / 'desktop.json').read_text(encoding='utf-8'))
     assert data['mode'] == 'local'
     assert data['name'] == 'DemoApp'
+    assert data['nav_chrome'] == 'bar'
     assert (stage / 'main.py').exists()
     assert (stage / 'pyweber_protected' / 'main.pyc').is_file()
 

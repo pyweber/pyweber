@@ -488,7 +488,15 @@ def launch(settings: dict | None = None, *, use_window: bool | None = None) -> N
             runner.http_server.stop()
 
 
-def launch_from_cli(file: str = 'main.py', url: str | None = None, browser: bool = False, name: str | None = None) -> None:
+def launch_from_cli(
+    file: str = 'main.py',
+    url: str | None = None,
+    browser: bool = False,
+    name: str | None = None,
+    nav_chrome: str | None = None,
+) -> None:
+    from pyweber.packaging.desktop_bridge import normalize_nav_chrome
+
     settings = {
         'name': name or Path.cwd().name,
         'entry': file,
@@ -496,6 +504,7 @@ def launch_from_cli(file: str = 'main.py', url: str | None = None, browser: bool
         'url': url or '',
         'window': not browser,
         'route': '/',
+        'nav_chrome': normalize_nav_chrome(nav_chrome),
     }
     # Source preview uses the current project directory as the resource root.
     os.environ['PYWEBER_RESOURCE_ROOT'] = str(Path.cwd())

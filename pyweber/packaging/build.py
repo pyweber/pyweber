@@ -125,6 +125,7 @@ def build_desktop(
     installer: bool = False,
     onefile: bool = False,
     entry: str | None = None,
+    nav_chrome: str | None = None,
     source: Path | None = None,
     run_freezer: bool = True,
     allow_foreign_url: bool = False,
@@ -206,7 +207,9 @@ def build_desktop(
         'height': _positive_int(settings.get('height'), 800),
         'min_width': _positive_int(settings.get('min_width'), 640),
         'min_height': _positive_int(settings.get('min_height'), 420),
-        'nav_chrome': normalize_nav_chrome(settings.get('nav_chrome')),
+        'nav_chrome': normalize_nav_chrome(
+            nav_chrome if nav_chrome is not None else settings.get('nav_chrome')
+        ),
         'route': str(settings.get('route') or '/'),
         'icon': 'icon.ico' if stage_icon is not None else icon_value,
     }

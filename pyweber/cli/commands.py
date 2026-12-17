@@ -246,6 +246,12 @@ class CLI:
         build_parser.add_argument('--installer', action='store_true', help='Also build a Windows installer')
         build_parser.add_argument('--onefile', action='store_true', help='Produce a single executable')
         build_parser.add_argument('--entry', type=str, default=None, help='Entry file of the project')
+        build_parser.add_argument(
+            '--nav-chrome',
+            choices=['shortcuts', 'icons', 'bar'],
+            default=None,
+            help='Desktop navigation chrome: shortcuts (default), icons, or bar',
+        )
 
         desktop_parser = self.subparsers.add_parser(
             'desktop',
@@ -255,6 +261,12 @@ class CLI:
         desktop_parser.add_argument('--url', type=str, default=None, help='Open this https URL instead of the local server')
         desktop_parser.add_argument('--browser', action='store_true', help='Open the system browser instead of a native window')
         desktop_parser.add_argument('--project-name', type=str, default=None, help='Application name')
+        desktop_parser.add_argument(
+            '--nav-chrome',
+            choices=['shortcuts', 'icons', 'bar'],
+            default=None,
+            help='Desktop navigation chrome: shortcuts (default), icons, or bar',
+        )
 
     
     def run(self):
@@ -335,6 +347,7 @@ class CLI:
                     installer=getattr(args, 'installer', False),
                     onefile=getattr(args, 'onefile', False),
                     entry=getattr(args, 'entry', None),
+                    nav_chrome=getattr(args, 'nav_chrome', None),
                 )
 
             elif args.command == 'desktop':
@@ -343,6 +356,7 @@ class CLI:
                     url=getattr(args, 'url', None),
                     browser=getattr(args, 'browser', False),
                     project_name=getattr(args, 'project_name', None),
+                    nav_chrome=getattr(args, 'nav_chrome', None),
                 )
 
             elif args.command == 'db':
@@ -583,10 +597,17 @@ class CommandFunctions:
         self.log_message(message=f'Aplicação gerada em {artifact}', level='success')
         return artifact
 
-    def run_desktop(self, file: str = 'main.py', url: str | None = None, browser: bool = False, project_name: str | None = None):
+    def run_desktop(
+        self,
+        file: str = 'main.py',
+        url: str | None = None,
+        browser: bool = False,
+        project_name: str | None = None,
+        nav_chrome: str | None = None,
+    ):
         from pyweber.packaging.runtime import launch_from_cli
 
-        launch_from_cli(file=file, url=url, browser=browser, name=project_name)
+        launch_from_cli(file=file, url=url, browser=browser, name=project_name, nav_chrome=nav_chrome)
     
     def generate_mkcert(self, **kwargs):
         """Generate a locally-trusted certificate using mkcert"""

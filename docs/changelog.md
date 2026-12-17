@@ -10,7 +10,7 @@ Feature pages also use **Added in X.Y** tips — see [Doc conventions](guides/do
 
 ### New
 
-- Desktop `nav_chrome`: `shortcuts` | `icons` | `bar` (collapsible).
+- Desktop `nav_chrome`: `shortcuts` | `icons` | `bar` (collapsible); CLI `--nav-chrome` on `build` / `desktop`.
 - Documents open outside the WebView; optional one-time handoff token for the system browser.
 
 ## 1.9.4 — 2026-12-16

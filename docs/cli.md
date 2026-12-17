@@ -164,6 +164,7 @@ pip install "pyweber[desktop,build]"
 pyweber desktop
 pyweber build --project-name MinhaApp
 pyweber build --url https://app.exemplo.com
+pyweber build --nav-chrome icons
 pyweber build --protect native
 pyweber build --browser
 pyweber build --installer
@@ -174,13 +175,14 @@ pyweber build --installer
 | `--project-name` | Name of the generated application |
 | `--entry` | Entry file, default `main.py` |
 | `--url` | Open this `https` address instead of the local server |
+| `--nav-chrome` | `shortcuts` (default), `icons`, or `bar` — overrides `[build].nav_chrome` |
 | `--protect` | `bytecode` (default) or `native` |
 | `--browser` | Open the system browser |
 | `--window` | Force the native window |
 | `--onefile` | Produce a single executable |
 | `--installer` | Also write a per-user Windows Setup/Uninstall (Start Menu + Apps & features) |
 
-`pyweber desktop` accepts `--file`, `--url`, `--browser` and `--project-name`.
+`pyweber desktop` accepts `--file`, `--url`, `--browser`, `--project-name` and `--nav-chrome`.
 
 See [Desktop applications](guides/desktop.md) for local mode, remote URLs, protection and platform output.
 
