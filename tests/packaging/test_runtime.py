@@ -51,6 +51,9 @@ from pyweber.packaging.protect import (
 )
 from pyweber.packaging.runtime import (
     _BytecodeFinder,
+    _as_bool as runtime_as_bool,
+    _read_saved_port,
+    _write_saved_port,
     assert_remote_ownership,
     ensure_local_secret,
     host_is_allowed,
@@ -65,6 +68,7 @@ from pyweber.packaging.runtime import (
     prepare_environment,
     resolve_icon,
     start_local_app,
+    webview_storage_path,
     window_geometry,
 )
 from pyweber.services.static_files import StaticFilesService
@@ -627,3 +631,37 @@ def test_start_local_app_uses_loopback(monkeypatch, tmp_path):
     assert url == 'http://127.0.0.1:9123/'
     runner, url = start_local_app({'entry': 'desktop_entry_mod.py', 'route': 'home'})
     assert url.endswith('/home')
+
+
+def test_runtime_bool_port_and_webview_storage(monkeypatch, tmp_path):
+    assert runtime_as_bool(None, True) is True
+    assert runtime_as_bool('yes') is True
+    assert runtime_as_bool('off') is False
+    monkeypatch.setattr('pyweber.packaging.runtime.user_data_dir', lambda name=None: tmp_path)
+    assert _read_saved_port('Demo') is None
+    _write_saved_port('Demo', 8811)
+    assert _read_saved_port('Demo') == 8811
+    path = webview_storage_path('Demo')
+    assert path.is_dir()
+    assert path.name == 'webview'
+
+
+def test_launch_from_cli_passes_persist_session(monkeypatch):
+    captured = {}
+
+    def fake_launch(settings, use_window=None):
+        captured['settings'] = settings
+        captured['use_window'] = use_window
+
+    monkeypatch.setattr('pyweber.packaging.runtime.launch', fake_launch)
+    launch_from_cli(
+        file='main.py',
+        url='https://app.exemplo.com',
+        browser=False,
+        name='Demo',
+        nav_chrome='bar',
+        persist_session=True,
+    )
+    assert captured['settings']['persist_session'] is True
+    assert captured['settings']['nav_chrome'] == 'bar'
+    assert captured['use_window'] is True

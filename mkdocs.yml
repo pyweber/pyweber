@@ -50,6 +50,9 @@ nav:
     - Session backends: guides/session-backends.md
     - Deployment: guides/deployment.md
     - Desktop applications: guides/desktop.md
+    - RFC: Mobile shell: rfcs/mobile-shell.md
+    - RFC: Jinja bridge: rfcs/jinja-bridge.md
+    - RFC: React bridge: rfcs/react-bridge.md
     - Deprecations: guides/deprecations.md
     - Doc conventions: guides/doc-conventions.md
 

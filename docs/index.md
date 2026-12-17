@@ -38,6 +38,9 @@ Practical topics not covered in the API reference:
 | [Session backends](guides/session-backends.md) | Memory / Redis for multi-replica WS *(Added in 1.6)* |
 | [Deployment](guides/deployment.md) | ASGI, HTTPS, production |
 | [Desktop applications](guides/desktop.md) | `pyweber build`, local and remote windows *(1.9.2+; nav chrome / handoff in 1.9.5; session persist in 1.9.6)* |
+| [RFC: Mobile shell](rfcs/mobile-shell.md) | Thin WebView mobile clients (draft for **2.0**) |
+| [RFC: Jinja bridge](rfcs/jinja-bridge.md) | Optional Jinja2 for non-reactive pages (**additive**) |
+| [RFC: React / Vite bridge](rfcs/react-bridge.md) | SPA / islands beside Pyweber (**additive**) |
 | [Supported versions](guides/supported-versions.md) | Security policy; yank ≤1.3.1 |
 | [Deprecations](guides/deprecations.md) | What leaves in **2.0** |
 

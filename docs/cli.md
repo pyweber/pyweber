@@ -100,6 +100,24 @@ pyweber -r
 
 This updates the configuration file to set `reload_mode` to `true`.
 
+**What reloads (1.9.7+):**
+
+| Change | Behaviour |
+|--------|-----------|
+| `.py` / `.toml` | Re-import project modules, rebuild routes, refresh browser |
+| `.html` / `.css` / `.js` | Clear template cache, refresh browser (routes kept) |
+| Files under `data/`, `uploads/`, `var/`, DBs, logs, `.venv`, … | Ignored |
+
+Optional config:
+
+```toml
+[dev]
+ignore_reload_time = 2
+reload_ignore_dirs = ["mycache", "exports"]
+```
+
+Or `PYWEBER_RELOAD_IGNORE_DIRS=mycache,exports`. Skip heavy modules with `reload_skip_modules` / `PYWEBER_RELOAD_SKIP` (defaults already skip alembic/sqlalchemy/database).
+
 ## Configuration Management
 
 ### Create Configuration File
@@ -220,6 +238,10 @@ port = 8800
 
 [session]
 reload_mode = false
+
+[dev]
+ignore_reload_time = 2
+# reload_ignore_dirs = ["mycache"]
 
 [websocket]
 host = "localhost"

@@ -1,5 +1,15 @@
 # PyWeber Changelog
 
+## [1.9.7] - 2026-12-17
+
+### Fixed
+
+- **Hot reload** — HTML/CSS/JS changes clear the template cache (previously only the browser was told to reload, so stale templates stuck). Runtime dirs (`data/`, `uploads/`, `var/`, DBs, logs, IDE folders, …) no longer trigger reloads. Startup grace window defaults to **2s** (was 10s). Optional `[dev].reload_ignore_dirs` / `PYWEBER_RELOAD_IGNORE_DIRS`.
+
+### Added
+
+- **RFCs (2.0 drafts)** — mobile thin shell, optional Jinja2 bridge, and React/Vite hybrid bridge (additive — does not replace Element reactivity); see `docs/rfcs/`.
+
 ## [1.9.6] - 2026-12-17
 
 ### Added

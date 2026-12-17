@@ -1,7 +1,7 @@
 import sys
 import types
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
@@ -191,3 +191,33 @@ class TestCreatAppReload:
         module.__spec__ = types.SimpleNamespace(name='models.entities')
         assert ca.is_reloadable_module('models.entities') is False
         assert ca._should_reload_module('models.entities', module) is False
+
+    def test_html_reload_clears_template_cache_only(self, creat_app):
+        creat_app.app = MagicMock()
+        creat_app.load_target = MagicMock()
+        creat_app.reload_modules('/project/templates/home.html')
+        creat_app.app.clear_cache_templates.assert_called_once()
+        creat_app.load_target.assert_not_called()
+
+    def test_reload_ignore_dirs_from_env(self, tmp_path, monkeypatch):
+        entry = tmp_path / 'main.py'
+        entry.write_text('app = None\n', encoding='utf-8')
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setenv('PYWEBER_RELOAD_IGNORE_DIRS', 'mycache, exports')
+        monkeypatch.setattr(sys, 'argv', [str(entry)])
+        ca = CreatApp(target=None, reload_mode=False, ignore_reload_time=0)
+        assert 'mycache' in ca.reload_server.ignore_dirs
+        assert 'exports' in ca.reload_server.ignore_dirs
+
+    def test_reload_ignore_dirs_from_kwargs(self, tmp_path, monkeypatch):
+        entry = tmp_path / 'main.py'
+        entry.write_text('app = None\n', encoding='utf-8')
+        monkeypatch.setattr(sys, 'argv', [str(entry)])
+        ca = CreatApp(
+            target=None,
+            reload_mode=False,
+            ignore_reload_time=0,
+            reload_ignore_dirs=['kwdir'],
+        )
+        assert ca.reload_server.ignore_dirs == frozenset({'kwdir'})
+

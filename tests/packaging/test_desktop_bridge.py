@@ -1,4 +1,6 @@
 import json
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 from urllib.parse import parse_qs, urlparse
 
 from pyweber.models.desktop_handoff import (
@@ -8,9 +10,13 @@ from pyweber.models.desktop_handoff import (
     safe_next_url,
 )
 from pyweber.packaging.desktop_bridge import (
+    DesktopJsApi,
     append_token_query,
+    attach_desktop_bridge,
+    cookies_to_header,
     injection_script,
     is_document_url,
+    mint_desktop_handoff_token,
     normalize_nav_chrome,
     open_external_with_handoff,
 )
@@ -114,3 +120,111 @@ def test_safe_next_url_and_unauthorized_mint():
         body={'url': '/'},
     ))
     assert response.status_code == 401
+
+
+def test_cookies_to_header_accepts_dict_and_objects():
+    assert cookies_to_header(None) == ''
+    assert cookies_to_header([
+        {'name': 'a', 'value': '1'},
+        {'Name': 'b', 'Value': '2'},
+        SimpleNamespace(name='c', value='3'),
+    ]) == 'a=1; b=2; c=3'
+
+    class Jar:
+        def values(self):
+            return [SimpleNamespace(key='d', value='4')]
+
+    assert 'd=4' in cookies_to_header([Jar()])
+
+
+def test_mint_desktop_handoff_token_failures(monkeypatch):
+    assert mint_desktop_handoff_token('not-a-url') is None
+    assert mint_desktop_handoff_token('') is None
+
+    class Boom:
+        def __enter__(self):
+            raise OSError('down')
+
+        def __exit__(self, *args):
+            return False
+
+    monkeypatch.setattr(
+        'pyweber.packaging.desktop_bridge.urlopen',
+        lambda *args, **kwargs: Boom(),
+    )
+    assert mint_desktop_handoff_token('https://app.exemplo.com/x') is None
+
+
+def test_mint_desktop_handoff_token_success(monkeypatch):
+    class Resp:
+        def read(self):
+            return b'{"token":"abc","expires_in":30}'
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    monkeypatch.setattr(
+        'pyweber.packaging.desktop_bridge.urlopen',
+        lambda *args, **kwargs: Resp(),
+    )
+    assert mint_desktop_handoff_token(
+        'https://app.exemplo.com/x',
+        cookie_header='sid=1',
+    ) == 'abc'
+
+
+def test_desktop_js_api_and_attach(monkeypatch):
+    opened = {}
+    monkeypatch.setattr(
+        'pyweber.packaging.desktop_bridge.webbrowser.open',
+        lambda url: opened.setdefault('home', url),
+    )
+    api = DesktopJsApi(home_url='https://app.exemplo.com/', nav_chrome='icons')
+    assert api.nav_mode() == 'icons'
+    api.go_home()
+    assert opened['home'] == 'https://app.exemplo.com/'
+
+    window = MagicMock()
+    window.get_cookies.return_value = [{'name': 's', 'value': '1'}]
+    window.evaluate_js = MagicMock()
+    api.bind_window(window)
+    api.reload()
+    window.evaluate_js.assert_called_with('location.reload()')
+
+    monkeypatch.setattr(
+        'pyweber.packaging.desktop_bridge.mint_desktop_handoff_token',
+        lambda *args, **kwargs: None,
+    )
+    monkeypatch.setattr(
+        'pyweber.packaging.desktop_bridge.webbrowser.open',
+        lambda url: opened.setdefault('ext', url),
+    )
+    assert api.open_external('https://app.exemplo.com/doc.pdf').endswith('.pdf')
+
+    loaded_handlers = []
+
+    class _Events:
+        def __init__(self):
+            self.loaded = self
+
+        def __iadd__(self, handler):
+            loaded_handlers.append(handler)
+            return self
+
+    window.events = _Events()
+    attached = attach_desktop_bridge(
+        window,
+        home_url='https://app.exemplo.com/',
+        nav_chrome='bar',
+        api=api,
+    )
+    assert attached is api
+    assert loaded_handlers
+    loaded_handlers[0]()
+    window.evaluate_js.assert_called()
+
+    assert open_external_with_handoff('') == ''
+    assert is_document_url('://bad') is False

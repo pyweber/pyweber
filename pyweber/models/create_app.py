@@ -54,11 +54,28 @@ class CreateApp:
         )
         self.http_server = HttpServer()
         self.ws_server = WebsocketManager(app=self.app, protocol='pyweber')
+        env_ignore_dirs = os.environ.get('PYWEBER_RELOAD_IGNORE_DIRS')
+        if kwargs.get('reload_ignore_dirs') is not None:
+            ignore_dirs = kwargs['reload_ignore_dirs']
+        elif env_ignore_dirs:
+            ignore_dirs = [part.strip() for part in env_ignore_dirs.split(',') if part.strip()]
+        else:
+            ignore_dirs = list(config.get('dev', 'reload_ignore_dirs') or [])
+            if isinstance(ignore_dirs, str):
+                ignore_dirs = [part.strip() for part in ignore_dirs.replace(';', ',').split(',') if part.strip()]
+        ignore_reload_time = kwargs.get('ignore_reload_time', None)
+        if ignore_reload_time is None:
+            configured = config.get('dev', 'ignore_reload_time')
+            try:
+                ignore_reload_time = 2.0 if configured is None else float(configured)
+            except (TypeError, ValueError):
+                ignore_reload_time = 2.0
         self.reload_server = ReloadServer(
             ws_reload=self.ws_server.send_message,
             http_reload=self.update,
-            ignore_reload_time=kwargs.get('ignore_reload_time', None) or 10,
-            extension_files=kwargs.get('reload_extensions', []) or ['.css', '.html', '.json', '.toml', '.js', '.py']
+            ignore_reload_time=ignore_reload_time,
+            extension_files=kwargs.get('reload_extensions', []) or ['.css', '.html', '.json', '.toml', '.js', '.py'],
+            ignore_dirs=ignore_dirs,
         )
     
     @property
@@ -260,9 +277,19 @@ class CreateApp:
             purged[key] = sys.modules.pop(key)
         return purged
 
+    def _refresh_assets_only(self) -> None:
+        """Clear cached templates without wiping routes (HTML/CSS/JS edits)."""
+        if self.app is not None:
+            self.app.clear_cache_templates()
+
     def reload_modules(self, changed_file: str):
         try:
-            if changed_file and str(changed_file).endswith('.py'):
+            path = str(changed_file or '')
+            if path.endswith(('.html', '.css', '.js')):
+                self._refresh_assets_only()
+                return
+
+            if path.endswith('.py'):
                 purged = self._purge_project_modules()
                 had_entry = self._entry_as_main() is not None
 
@@ -274,6 +301,7 @@ class CreateApp:
 
                 self.reset_reload_globals()
 
+            # .py (after purge), .toml, or unknown watched types: rebuild app wiring.
             self.load_target()
 
         except Exception as e:

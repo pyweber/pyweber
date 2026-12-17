@@ -6,6 +6,16 @@ Feature pages also use **Added in X.Y** tips — see [Doc conventions](guides/do
 
 ---
 
+## 1.9.7 — 2026-12-17
+
+### Fixed
+
+- Hot reload: template/static edits clear cache; runtime folders ignored; shorter startup grace; optional ignore dirs.
+
+### New
+
+- RFC drafts: mobile shell, Jinja bridge, React/Vite bridge (`docs/rfcs/`).
+
 ## 1.9.6 — 2026-12-17
 
 ### New

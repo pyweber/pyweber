@@ -23,7 +23,7 @@ if __name__ == '__main__':
     app.run(host='127.0.0.1', port=8800, reload=True)
 ```
 
-Hot reload watches Python files. Modules like `alembic`, `sqlalchemy`, and `database` are skipped by default during reload to avoid breaking migrations.
+Hot reload watches `.py`, `.toml`, `.html`, `.css`, and `.js`. Python/config changes rebuild routes; HTML/CSS/JS only clear the template cache. Runtime folders (`data/`, `uploads/`, …) are ignored. Modules like `alembic`, `sqlalchemy`, and `database` are skipped by default during Python reload to avoid breaking migrations. See [CLI — Hot Reload](../cli.md#hot-reload).
 
 ## ASGI (Uvicorn / Gunicorn)
 
