@@ -6,6 +6,16 @@ Feature pages also use **Added in X.Y** tips — see [Doc conventions](guides/do
 
 ---
 
+## 1.9.8 — 2026-12-18
+
+### New
+
+- `[app].lang` for spellcheck language (not translation).
+- Opt-in desktop shell update banner via `[build].update_url` (compares `shell_rev`, independent of the app version).
+- Packaged desktop config is `desktop.pwb` (sealed), not readable `desktop.json`.
+- Installer detects an existing install and offers update/reinstall.
+- Installer window uses the Pyweber logo instead of the Tkinter default icon.
+
 ## 1.9.7 — 2026-12-17
 
 ### Fixed

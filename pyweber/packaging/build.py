@@ -55,6 +55,7 @@ def _read_build_settings() -> dict:
         'publisher': '',
         'nav_chrome': 'shortcuts',
         'persist_session': False,
+        'update_url': '',
     }
     config_path = Path('.pyweber') / 'config.toml'
     if not config_path.is_file():
@@ -89,7 +90,7 @@ def _as_bool(value) -> bool:
 
 def _collect_datas(stage: Path) -> list[tuple[Path, str]]:
     datas: list[tuple[Path, str]] = []
-    for name in ('desktop.json', 'pyweber_integrity.json'):
+    for name in ('desktop.pwb', 'desktop.json', 'pyweber_integrity.json'):
         path = stage / name
         if path.is_file():
             datas.append((path, '.'))
@@ -219,11 +220,22 @@ def build_desktop(
         ),
         'route': str(settings.get('route') or '/'),
         'icon': 'icon.ico' if stage_icon is not None else icon_value,
+        'version': str(settings.get('version') or '1.0.0'),
+        'update_url': str(settings.get('update_url') or '').strip(),
     }
-    (stage / 'desktop.json').write_text(json.dumps(desktop, indent=2), encoding='utf-8')
+    from pyweber.packaging.desktop_cfg import write_sealed_config
+    from pyweber.packaging.shell_rev import compute_shell_rev
+
+    desktop['shell_rev'] = compute_shell_rev(desktop)
+    write_sealed_config(stage / 'desktop.pwb', desktop)
+    leftover = stage / 'desktop.json'
+    if leftover.exists():
+        leftover.unlink()
     (stage / 'pyweber_desktop_entry.py').write_text(ENTRY_SOURCE, encoding='utf-8')
 
     apply_protection(stage, protect_mode)
+    _seal_config_in_manifest(stage)
+    print(f'shell_rev {desktop["shell_rev"]}')
 
     dist_dir = root / 'dist'
     work_dir = root / 'build' / 'pyweber'
@@ -283,8 +295,28 @@ def build_desktop(
             icon=resolved_icon,
             app_version=str(settings.get('version') or '1.0.0'),
             publisher=str(settings.get('publisher') or name),
+            app_shell_rev=str(desktop.get('shell_rev') or ''),
         )
     return produced
+
+
+def _seal_config_in_manifest(stage: Path) -> None:
+    """Add the sealed desktop config to the integrity manifest."""
+    from pyweber.packaging.integrity import MANIFEST_NAME, PROTECTED_DIR, file_digest
+
+    manifest_path = stage / PROTECTED_DIR / MANIFEST_NAME
+    sealed = stage / 'desktop.pwb'
+    if not manifest_path.is_file() or not sealed.is_file():
+        return
+    try:
+        payload = json.loads(manifest_path.read_text(encoding='utf-8'))
+    except (OSError, json.JSONDecodeError):
+        return
+    files = payload.get('files')
+    if not isinstance(files, dict):
+        return
+    files['../desktop.pwb'] = file_digest(sealed)
+    manifest_path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding='utf-8')
 
 
 def _modules_from_protected(stage: Path) -> list[str]:

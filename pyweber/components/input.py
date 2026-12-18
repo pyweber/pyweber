@@ -145,8 +145,11 @@ class _TextualInput(Input):
 
     _EXTRA_ATTRS = frozenset({
         'placeholder', 'autocomplete', 'size', 'maxlength', 'minlength', 'pattern', 'readonly',
+        'lang', 'spellcheck',
     })
     _BOOLEAN_ATTRS = Input._BOOLEAN_ATTRS | frozenset({'readonly'})
+    _STRINGIFY_ATTRS = frozenset({'spellcheck'})
+
 
     def __init__(
         self,
@@ -168,6 +171,8 @@ class _TextualInput(Input):
         autofocus=None,
         required=None,
         readonly: bool = None,
+        lang: str = None,
+        spellcheck: bool = None,
         onfocus=None,
         onblur=None,
         onchange=None,
@@ -189,6 +194,8 @@ class _TextualInput(Input):
         self.pattern = pattern
         self.autocomplete = autocomplete
         self.readonly = readonly
+        self.lang = lang
+        self.spellcheck = None if spellcheck is None else ('true' if spellcheck else 'false')
         for key, val in extra.items():
             setattr(self, key, val)
         self._sync_attrs()

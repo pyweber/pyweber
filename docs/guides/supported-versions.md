@@ -4,7 +4,8 @@
 
 | Versions | Status |
 |----------|--------|
-| **1.9.7 (latest)** | Recommended |
+| **1.9.8 (latest)** | Recommended |
+| **1.9.7** | Supported |
 | **1.9.6** | Supported |
 | **1.9.5** | Supported |
 | **1.9.4** | Supported |

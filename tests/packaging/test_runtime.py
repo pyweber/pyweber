@@ -203,6 +203,14 @@ def test_desktop_config_and_secret(monkeypatch, tmp_path):
     (tmp_path / 'desktop.json').write_text('{"name": "Demo"}', encoding='utf-8')
     assert load_desktop_config(tmp_path)['name'] == 'Demo'
 
+    from pyweber.packaging.desktop_cfg import write_sealed_config
+
+    write_sealed_config(tmp_path / 'desktop.pwb', {'name': 'Selado'})
+    assert load_desktop_config(tmp_path)['name'] == 'Selado'
+    (tmp_path / 'desktop.pwb').write_bytes(b'PWB1tampered')
+    with pytest.raises(ValueError):
+        load_desktop_config(tmp_path)
+
     monkeypatch.setattr('pyweber.packaging.runtime.user_data_dir', lambda name=None: tmp_path / 'data')
     first = ensure_local_secret('Demo')
     second = ensure_local_secret('Demo')
@@ -323,6 +331,50 @@ def test_open_window_uses_webview(monkeypatch, tmp_path):
     open_window('Demo', 'http://127.0.0.1:9/', str(icon))
 
 
+def test_open_window_update_check_injects_banner(monkeypatch, tmp_path):
+    fake = MagicMock()
+    fake.settings = {}
+    window = MagicMock()
+    handlers = []
+
+    class _Loaded:
+        def __iadd__(self, handler):
+            handlers.append(handler)
+            return self
+
+    window.events.loaded = _Loaded()
+    fake.create_window.return_value = window
+    monkeypatch.setitem(sys.modules, 'webview', fake)
+    monkeypatch.setattr('pyweber.packaging.runtime.work_area', lambda: (0, 0, 1600, 900))
+    monkeypatch.setattr(
+        'pyweber.packaging.updates.fetch_update_info',
+        lambda *args, **kwargs: {
+            'version': '9.9.9',
+            'download_url': 'https://cdn.exemplo.com/Setup.exe',
+            'notes': '',
+        },
+    )
+
+    def run_now(target=None, daemon=None):
+        class T:
+            def start(self_inner):
+                target()
+        return T()
+
+    monkeypatch.setattr('pyweber.packaging.runtime.threading.Thread', run_now)
+    open_window(
+        'Demo',
+        'http://127.0.0.1:9/',
+        version='1.0.0',
+        update_url='https://app.exemplo.com/.well-known/pyweber-app.json',
+    )
+    assert handlers
+    handlers[-1]()
+    injected = ' '.join(str(call) for call in window.evaluate_js.call_args_list)
+    assert 'pyweber-update-banner-host' in injected
+    assert '9.9.9' in injected
+
+
 def test_launch_remote_opens_window(monkeypatch, tmp_path):
     monkeypatch.setenv('PYWEBER_RESOURCE_ROOT', str(tmp_path))
     monkeypatch.setattr('pyweber.packaging.runtime.user_data_dir', lambda name=None: tmp_path / 'userdata')
@@ -378,6 +430,7 @@ def test_build_settings_from_config(monkeypatch, tmp_path):
 
     stage = tmp_path / 'stage'
     stage.mkdir()
+    (stage / 'desktop.pwb').write_bytes(b'PWB1')
     (stage / 'desktop.json').write_text('{}', encoding='utf-8')
     (stage / 'templates').mkdir()
     (stage / 'icon.ico').write_bytes(b'ico')
@@ -460,12 +513,16 @@ def test_build_remote_and_config_include_string(monkeypatch, tmp_path):
     (tmp_path / 'templates' / 'index.html').write_text('<html></html>', encoding='utf-8')
     build_desktop('RemoteApp', url='https://app.exemplo.com', browser=True, run_freezer=False)
     stage = tmp_path / 'build' / 'pyweber-stage'
-    data = json.loads((stage / 'desktop.json').read_text(encoding='utf-8'))
+    from pyweber.packaging.desktop_cfg import read_desktop_config
+
+    data = read_desktop_config(stage)
     assert data['mode'] == 'remote'
     assert data['width'] == 1000
     assert data['height'] == 640
     assert data['icon'] == 'icon.ico'
     assert data['nav_chrome'] == 'icons'
+    assert data['shell_rev']
+    assert not (stage / 'desktop.json').exists()
     assert (stage / 'icon.ico').is_file()
     assert not (stage / 'app').exists()
     assert not (stage / 'templates').exists()

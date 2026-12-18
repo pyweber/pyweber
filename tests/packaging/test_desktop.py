@@ -1,5 +1,4 @@
 import importlib.util
-import json
 import os
 import sys
 from pathlib import Path
@@ -16,7 +15,9 @@ def _restore_cwd():
 from pyweber.cli.commands import CLI, CommandFunctions
 from pyweber.connection.http import _is_loopback_peer
 from pyweber.packaging.build import build_desktop
-from pyweber.packaging.installer import write_installer_script, write_payload
+from pyweber.packaging.desktop_cfg import read_desktop_config
+from pyweber.packaging.installer import stage_installer_branding, write_installer_script, write_payload
+from pyweber.packaging.integrity import verify_manifest
 from pyweber.packaging.integrity import IntegrityError, verify_manifest, write_manifest
 from pyweber.packaging.paths import is_frozen, resource_root, resolve_existing, user_data_dir
 from pyweber.packaging.platform import output_artifact, pyinstaller_command
@@ -171,14 +172,22 @@ def test_build_project_stages_without_freezer(tmp_path, monkeypatch):
     artifact = build_desktop('DemoApp', run_freezer=False, nav_chrome='bar')
     assert artifact == tmp_path / 'dist' / 'DemoApp' or artifact.name.startswith('DemoApp')
     stage = tmp_path / 'build' / 'pyweber-stage'
-    assert (stage / 'desktop.json').is_file()
-    data = json.loads((stage / 'desktop.json').read_text(encoding='utf-8'))
+    assert (stage / 'desktop.pwb').is_file()
+    assert not (stage / 'desktop.json').exists()
+    blob = (stage / 'desktop.pwb').read_bytes()
+    assert blob.startswith(b'PWB1')
+    assert b'"nav_chrome"' not in blob
+    data = read_desktop_config(stage)
     assert data['mode'] == 'local'
     assert data['name'] == 'DemoApp'
     assert data['nav_chrome'] == 'bar'
     assert data['persist_session'] is False
+    assert data['version']
+    assert data['shell_rev']
+    assert data['update_url'] == ''
     assert (stage / 'main.py').exists()
     assert (stage / 'pyweber_protected' / 'main.pyc').is_file()
+    verify_manifest(stage)
 
 
 def test_build_missing_entry(tmp_path, monkeypatch):
@@ -199,10 +208,12 @@ def test_installer_script_and_payload(tmp_path):
         'Demo',
         app_version='2.1.0',
         publisher='Acme Lda',
+        app_shell_rev='1.9.8.2.abc',
     )
     text = script.read_text(encoding='utf-8')
     assert "APP_NAME = 'Demo'" in text
     assert "APP_VERSION = '2.1.0'" in text
+    assert "APP_SHELL_REV = '1.9.8.2.abc'" in text
     assert "PUBLISHER = 'Acme Lda'" in text
     assert 'LOCALAPPDATA' in text
     assert 'UninstallString' in text
@@ -210,6 +221,16 @@ def test_installer_script_and_payload(tmp_path):
     assert 'start_menu_shortcut' in text
     assert 'Primary.TButton' in text
     assert 'Ghost.TButton' in text
+    assert 'existing_install' in text
+    assert 'Reinstalar' in text
+    assert 'Atualizar' in text
+    assert 'apply_window_icon' in text
+    assert 'pyweber.ico' in text
+    assert 'pyweber-mark.png' in text
+    compile(text, 'setup.py', 'exec')
+    branded = stage_installer_branding(tmp_path / 'brand')
+    assert any(path.name == 'pyweber.ico' for path in branded)
+    assert (tmp_path / 'brand' / 'pyweber.ico').is_file()
 
 
 @pytest.mark.packaging

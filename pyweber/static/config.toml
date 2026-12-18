@@ -4,6 +4,7 @@ version = '0.1.0'
 description = 'A powerfull app made with pyweber framework'
 keywords = ['pyweber', 'python web', 'web', 'python']
 icon = '/_pyweber/static/favicon.ico'
+# lang = 'pt'
 
 [requirements]
 packages = []

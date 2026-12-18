@@ -52,7 +52,7 @@ pyweber build --entry main.py
 pyweber build --window
 ```
 
-Local mode is the default. The executable starts the Pyweber server on `127.0.0.1`, on a free port, and opens the interface in a native window. When `[build].url` or `--url` is set, the window opens that remote address instead and **does not package** the Python modules from the current project — only the launcher, icon and `desktop.json`.
+Local mode is the default. The executable starts the Pyweber server on `127.0.0.1`, on a free port, and opens the interface in a native window. When `[build].url` or `--url` is set, the window opens that remote address instead and **does not package** the Python modules from the current project — only the launcher, icon and sealed `desktop.pwb`.
 
 `--browser` opens the system browser. `--window` forces the native window.
 
@@ -74,6 +74,8 @@ verify_remote = false
 nav_chrome = "shortcuts"
 persist_session = false
 version = "1.0.0"
+# update_url = "https://app.exemplo.com/.well-known/pyweber-app.json"
+
 publisher = "A Sua Empresa"
 icon = "src/assets/favicon.ico"
 include = ["templates", "src", ".pyweber"]
@@ -99,6 +101,29 @@ Set in `[build].nav_chrome` or on the CLI (`pyweber build --nav-chrome icons`, `
     Opt-in session persistence for desktop WebViews.
 
 By default the desktop WebView runs in **private mode** (cookies cleared on close). Enable persistence with `[build].persist_session = true` or `pyweber build --persist-session` / `pyweber desktop --persist-session`. Data is stored under the per-user app folder (`…/<AppName>/webview`). Local apps then also reuse a saved loopback port so cookies stay bound to the same origin. Cookie lifetime still follows what your server sets (`Max-Age` / `Expires`).
+
+### Packaged config (`desktop.pwb`)
+
+Build no longer writes a readable `desktop.json` into the package. Runtime settings (`nav_chrome`, `update_url`, `shell_rev`, …) live in **`desktop.pwb`**: a compressed, HMAC-sealed blob. Opening it in Notepad does not show the values. If the file is edited or truncated, the app refuses to start. This stops casual edits; it is not a substitute for OS permissions. Older installs that still have `desktop.json` continue to load.
+
+`[build].version` remains the **product** version (it can stay `1.0.0`). The window identity is **`shell_rev`**, computed at build time from the Pyweber version plus chrome/size/session flags. Changing nav chrome or persist settings produces a new `shell_rev` even when the app version does not move. A new installer is still required — the shell is frozen into the package.
+
+### Shell updates (opt-in)
+
+When you change the **desktop shell**, rebuild and publish a new Setup, then point `[build].update_url` at a JSON file you host:
+
+```json
+{
+  "version": "1.0.0",
+  "shell_rev": "1.9.8.2.a1b2c3d4e5f6",
+  "download_url": "https://cdn.exemplo.com/MinhaApp-Setup.exe",
+  "notes": "Barra de navegação"
+}
+```
+
+`pyweber build` prints `shell_rev …` — publish that value (it changes whenever the window structure changes). On start, if the remote `shell_rev` differs from the packaged one, the window shows a banner with **Atualizar** (opens the download) and **Mais tarde**. If the JSON has no `shell_rev`, the check falls back to comparing `version` with `[build].version`. This is not an auto-installer and does not update the remote/web app content.
+
+The Setup program detects an existing install: first run says **Instalar**; a newer shell or app version says **Atualizar**; the same versions say **Reinstalar**.
 
 ### Documents and external links
 

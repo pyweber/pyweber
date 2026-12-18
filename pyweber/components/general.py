@@ -86,6 +86,7 @@ class TextArea(Element):
         wrap: Literal["soft", "hard"] = None,
         autocomplete: str = None,
         spellcheck: bool = None,
+        lang: str = None,
         tabindex: int = None,
         classes: list[str] = None,
         style: dict[str, str] = None,
@@ -121,6 +122,7 @@ class TextArea(Element):
         self.wrap = wrap
         self.autocomplete = autocomplete
         self.spellcheck = spellcheck
+        self.lang = lang
         self.tabindex = tabindex
         self.classes = classes or []
         self.style = style or {}
@@ -200,10 +202,11 @@ class TextArea(Element):
         for key, value in self.__dict__.items():
             if key in ['name', 'rows', 'cols', 'form', 'maxlength', 'minlength', 
                       'placeholder', 'readonly', 'disabled', 'required', 'autofocus', 
-                      'wrap', 'autocomplete', 'spellcheck', 'tabindex'] and value:
+                      'wrap', 'autocomplete', 'lang', 'tabindex'] and value:
+
                 if key in ['readonly', 'disabled', 'required', 'autofocus'] and value == True:
                     self.__attrs[key] = ''
-                elif key == 'spellcheck':
-                    self.__attrs[key] = 'true' if value else 'false'
                 else:
                     self.__attrs[key] = str(value)
+            elif key == 'spellcheck' and value is not None:
+                self.__attrs[key] = 'true' if value else 'false'

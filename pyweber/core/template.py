@@ -136,8 +136,20 @@ class Template:
 
         if element.tag == 'html':
             if not element.querySelector('head'): element.childs.insert(0, Element('head'))
+            self._apply_document_lang(element)
 
         return element
+
+    @staticmethod
+    def _apply_document_lang(root: Element) -> None:
+        """Fill missing ``<html lang>`` from config so spellcheck matches the app language."""
+        if root.get_attr('lang'):
+            return
+        from pyweber.utils.language import configured_document_lang
+
+        lang = configured_document_lang()
+        if lang:
+            root.set_attr('lang', lang)
 
     def __create_default_element(self, *args, **kwargs):
         kwargs.setdefault('include_uuid', self.__include_uuid)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import zipfile
@@ -23,6 +24,7 @@ from pathlib import Path
 
 APP_NAME = __APP_NAME__
 APP_VERSION = __APP_VERSION__
+APP_SHELL_REV = __APP_SHELL_REV__
 PUBLISHER = __PUBLISHER__
 SETUP_NAME = APP_NAME + "-Setup.exe"
 UNINSTALL_KEY = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\" + APP_NAME
@@ -33,6 +35,37 @@ def bundle_dir() -> Path:
     if getattr(sys, "frozen", False):
         return Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
     return Path(__file__).resolve().parent
+
+
+def apply_window_icon(root) -> None:
+    ico = bundle_dir() / "pyweber.ico"
+    if not ico.is_file():
+        return
+    path = str(ico)
+    try:
+        root.iconbitmap(path)
+    except Exception:
+        pass
+    try:
+        root.iconbitmap(default=path)
+    except Exception:
+        pass
+
+
+def load_header_logo():
+    mark = bundle_dir() / "pyweber-mark.png"
+    if not mark.is_file():
+        return None
+    try:
+        import tkinter as tk
+
+        image = tk.PhotoImage(file=str(mark))
+        factor = max(1, int(image.width()) // 40)
+        if factor > 1:
+            image = image.subsample(factor, factor)
+        return image
+    except Exception:
+        return None
 
 
 def install_dir() -> Path:
@@ -149,6 +182,7 @@ def register_uninstall(destination: Path) -> None:
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY) as key:
         winreg.SetValueEx(key, "DisplayName", 0, winreg.REG_SZ, APP_NAME)
         winreg.SetValueEx(key, "DisplayVersion", 0, winreg.REG_SZ, APP_VERSION)
+        winreg.SetValueEx(key, "ShellRev", 0, winreg.REG_SZ, APP_SHELL_REV)
         winreg.SetValueEx(key, "Publisher", 0, winreg.REG_SZ, PUBLISHER)
         winreg.SetValueEx(key, "InstallLocation", 0, winreg.REG_SZ, str(destination))
         winreg.SetValueEx(key, "DisplayIcon", 0, winreg.REG_SZ, str(icon))
@@ -171,7 +205,86 @@ def copy_setup(destination: Path) -> None:
         shutil.copy2(Path(sys.executable).resolve(), destination / SETUP_NAME)
 
 
-def install(desktop: bool = True, progress=None) -> Path:
+def installed_display_version() -> str:
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY) as key:
+            value, _ = winreg.QueryValueEx(key, "DisplayVersion")
+            return str(value or "")
+    except OSError:
+        return ""
+
+
+def installed_shell_rev() -> str:
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY) as key:
+            value, _ = winreg.QueryValueEx(key, "ShellRev")
+            return str(value or "")
+    except OSError:
+        return ""
+
+
+def existing_install() -> bool:
+    destination = install_dir()
+    if destination.is_dir() and find_app_exe(destination).is_file():
+        return True
+    return bool(installed_display_version())
+
+
+def install_mode() -> str:
+    if not existing_install():
+        return "install"
+    previous = installed_display_version()
+    previous_shell = installed_shell_rev()
+    if previous and previous != APP_VERSION:
+        return "update"
+    if previous_shell and APP_SHELL_REV and previous_shell != APP_SHELL_REV:
+        return "update"
+    return "reinstall"
+
+
+def _mode_copy(mode: str) -> dict:
+    if mode == "update":
+        return {
+            "title": "Atualizar " + APP_NAME,
+            "action": "Atualizar",
+            "ready": "Pronto para actualizar",
+            "prepare": "A preparar a actualização…",
+            "copy": "A substituir os ficheiros da instalação…",
+            "place": "A actualizar o programa em AppData…",
+            "done": "Actualização concluída.",
+            "failed": "A actualização não foi concluída",
+            "ok_title": "Atualizar " + APP_NAME,
+            "ok_body": APP_NAME + " ficou actualizado.",
+        }
+    if mode == "reinstall":
+        return {
+            "title": "Reinstalar " + APP_NAME,
+            "action": "Reinstalar",
+            "ready": "Pronto para reinstalar",
+            "prepare": "A preparar a reinstalação…",
+            "copy": "A reinstalar os ficheiros do programa…",
+            "place": "A reinstalar o programa em AppData…",
+            "done": "Reinstalação concluída.",
+            "failed": "A reinstalação não foi concluída",
+            "ok_title": "Reinstalar " + APP_NAME,
+            "ok_body": APP_NAME + " ficou reinstalado.",
+        }
+    return {
+        "title": "Instalar " + APP_NAME,
+        "action": "Instalar",
+        "ready": "Pronto para instalar",
+        "prepare": "A preparar a instalação…",
+        "copy": "A copiar os ficheiros do programa…",
+        "place": "A colocar o programa em AppData…",
+        "done": "Instalação concluída.",
+        "failed": "A instalação não foi concluída",
+        "ok_title": "Instalar " + APP_NAME,
+        "ok_body": APP_NAME + " ficou instalado.",
+    }
+
+
+def install(desktop: bool = True, progress=None, mode: str = "install") -> Path:
+    copy = _mode_copy(mode)
     destination = install_dir()
     staging = destination.with_name(APP_NAME + ".novo")
     backup = destination.with_name(APP_NAME + ".anterior")
@@ -182,7 +295,7 @@ def install(desktop: bool = True, progress=None) -> Path:
 
     staging.mkdir(parents=True, exist_ok=True)
     if progress:
-        progress(10, "A preparar a instalação…")
+        progress(10, copy["prepare"])
 
     with zipfile.ZipFile(payload_path()) as archive:
         members = archive.infolist()
@@ -190,10 +303,10 @@ def install(desktop: bool = True, progress=None) -> Path:
         for index, member in enumerate(members, start=1):
             archive.extract(member, staging)
             if progress and index % 8 == 0:
-                progress(10 + int(60 * index / total), "A copiar os ficheiros do programa…")
+                progress(10 + int(60 * index / total), copy["copy"])
 
     if progress:
-        progress(75, "A colocar o programa em AppData…")
+        progress(75, copy["place"])
 
     destination.parent.mkdir(parents=True, exist_ok=True)
     if destination.exists():
@@ -227,7 +340,7 @@ def install(desktop: bool = True, progress=None) -> Path:
     if backup.exists():
         shutil.rmtree(backup, ignore_errors=True)
     if progress:
-        progress(100, "Instalação concluída.")
+        progress(100, copy["done"])
     return destination
 
 
@@ -262,6 +375,7 @@ def uninstall(silent: bool = False, temporary: bool = False) -> None:
         from tkinter import messagebox
 
         root = tk.Tk()
+        apply_window_icon(root)
         root.withdraw()
         confirmed = messagebox.askyesno(
             APP_NAME,
@@ -311,16 +425,23 @@ def run_gui() -> None:
     ACCENT = "#2563eb"
     ACCENT_HOVER = "#1d4ed8"
 
+    mode = install_mode()
+    copy = _mode_copy(mode)
+    previous_version = installed_display_version()
+    previous_shell = installed_shell_rev()
+
     root = tk.Tk()
-    root.title("Instalar " + APP_NAME)
+    apply_window_icon(root)
+    root.title(copy["title"])
     root.resizable(False, False)
     root.configure(bg=BG)
 
-    width, height = 460, 340
+    width, height = 460, 380 if mode != "install" else 340
     root.update_idletasks()
     x = max(0, (root.winfo_screenwidth() - width) // 2)
     y = max(0, (root.winfo_screenheight() - height) // 3)
     root.geometry(f"{width}x{height}+{x}+{y}")
+    apply_window_icon(root)
 
     style = ttk.Style(root)
     try:
@@ -355,10 +476,25 @@ def run_gui() -> None:
 
     header = tk.Frame(root, bg=BG)
     header.pack(fill="x", padx=28, pady=(22, 0))
-    tk.Label(header, text=APP_NAME, bg=BG, fg=INK, font=("Segoe UI Semibold", 16)).pack(anchor="w")
+    titles = tk.Frame(header, bg=BG)
+    logo = load_header_logo()
+    if logo is not None:
+        mark = tk.Label(header, image=logo, bg=BG, bd=0)
+        mark.image = logo
+        mark.pack(side="left", padx=(0, 10))
+        titles.pack(side="left", fill="x", expand=True)
+    else:
+        titles.pack(fill="x")
+    tk.Label(titles, text=APP_NAME, bg=BG, fg=INK, font=("Segoe UI Semibold", 16)).pack(anchor="w")
+    if mode == "update":
+        subtitle = f"Actualização para este utilizador  ·  {previous_version or '?'} → v{APP_VERSION}"
+    elif mode == "reinstall":
+        subtitle = f"Reinstalação para este utilizador  ·  v{APP_VERSION}"
+    else:
+        subtitle = f"Instalação para este utilizador  ·  v{APP_VERSION}"
     tk.Label(
-        header,
-        text=f"Instalação para este utilizador  ·  v{APP_VERSION}",
+        titles,
+        text=subtitle,
         bg=BG,
         fg=MUTED,
         font=("Segoe UI", 9),
@@ -368,15 +504,36 @@ def run_gui() -> None:
     body.pack(fill="both", expand=True, padx=28, pady=(14, 0))
 
     destination = install_dir()
+    if mode == "update":
+        intro = "Já existe uma instalação. Os ficheiros da janela serão substituídos; os seus dados de utilizador mantêm-se."
+    elif mode == "reinstall":
+        intro = "Esta aplicação já está instalada. Pode reinstalar por cima — os atalhos e os ficheiros do programa serão renovados."
+    else:
+        intro = "O programa fica neste utilizador. Não é necessário ter Python."
     tk.Label(
         body,
-        text="O programa fica neste utilizador. Não é necessário ter Python.",
+        text=intro,
         bg=BG,
         fg=INK,
         font=("Segoe UI", 9),
         wraplength=400,
         justify="left",
     ).pack(anchor="w")
+    if mode != "install":
+        detail = "Instalado: " + (previous_version or "versão desconhecida")
+        if previous_shell:
+            detail += "  ·  janela " + previous_shell
+        if APP_SHELL_REV:
+            detail += "  →  " + APP_SHELL_REV
+        tk.Label(
+            body,
+            text=detail,
+            bg=BG,
+            fg=MUTED,
+            font=("Segoe UI", 8),
+            wraplength=400,
+            justify="left",
+        ).pack(anchor="w", pady=(6, 0))
     tk.Label(
         body,
         text=destination,
@@ -429,7 +586,7 @@ def run_gui() -> None:
         bd=0,
     ).pack(anchor="w", pady=(2, 0))
 
-    status = tk.StringVar(value="Pronto para instalar")
+    status = tk.StringVar(value=copy["ready"])
     tk.Label(body, textvariable=status, bg=BG, fg=MUTED, font=("Segoe UI", 8)).pack(
         anchor="w", pady=(16, 4)
     )
@@ -451,27 +608,27 @@ def run_gui() -> None:
         install_button.configure(state="disabled")
         cancel_button.configure(state="disabled")
         try:
-            installed = install(desktop=desktop_var.get(), progress=set_progress)
+            installed = install(desktop=desktop_var.get(), progress=set_progress, mode=mode)
         except Exception as exc:
-            status.set("A instalação não foi concluída")
+            status.set(copy["failed"])
             install_button.configure(state="normal")
             cancel_button.configure(state="normal")
-            messagebox.showerror("Instalar " + APP_NAME, str(exc))
+            messagebox.showerror(copy["title"], str(exc))
             return
         install_button.configure(text="Concluído", state="disabled")
         cancel_button.configure(text="Fechar", state="normal", command=root.destroy)
         if open_var.get():
             launch_app(installed)
         messagebox.showinfo(
-            "Instalar " + APP_NAME,
-            f"{APP_NAME} ficou instalado.\n\n"
+            copy["ok_title"],
+            copy["ok_body"] + "\n\n"
             "Abra-o pelo menu Iniciar ou pelo atalho.\n"
             "Para remover: Definições → Aplicações, ou o atalho Desinstalar.",
         )
 
     cancel_button = ttk.Button(actions, text="Cancelar", style="Ghost.TButton", command=root.destroy)
     cancel_button.pack(side="right")
-    install_button = ttk.Button(actions, text="Instalar", style="Primary.TButton", command=start_install)
+    install_button = ttk.Button(actions, text=copy["action"], style="Primary.TButton", command=start_install)
     install_button.pack(side="right", padx=(0, 6))
 
     root.mainloop()
@@ -485,7 +642,7 @@ def main() -> None:
             uninstall(silent=silent, temporary="--temporario" in args)
             return
         if "--instalar" in args or silent:
-            install(desktop="--sem-atalho" not in args)
+            install(desktop="--sem-atalho" not in args, mode=install_mode())
             if "--abrir" in args:
                 launch_app(install_dir())
             return
@@ -497,6 +654,7 @@ def main() -> None:
                 from tkinter import messagebox
 
                 root = tk.Tk()
+                apply_window_icon(root)
                 root.withdraw()
                 messagebox.showerror(APP_NAME, str(exc))
                 root.destroy()
@@ -530,15 +688,41 @@ def write_installer_script(
     *,
     app_version: str = '1.0.0',
     publisher: str | None = None,
+    app_shell_rev: str = '',
 ) -> Path:
     path.write_text(
         INSTALLER_TEMPLATE
         .replace('__APP_NAME__', repr(app_name))
         .replace('__APP_VERSION__', repr(app_version or '1.0.0'))
+        .replace('__APP_SHELL_REV__', repr(app_shell_rev or ''))
         .replace('__PUBLISHER__', repr(publisher or app_name)),
         encoding='utf-8',
     )
     return path
+
+
+def pyweber_branding_files() -> dict[str, Path]:
+    from pyweber.utils.types import StaticFilePath
+
+    folder = Path(str(StaticFilePath.favicon_path.value))
+    files = {
+        'pyweber.ico': folder / 'favicon.ico',
+        'pyweber-mark.png': folder / 'apple-touch-icon.png',
+    }
+    if not files['pyweber-mark.png'].is_file():
+        files['pyweber-mark.png'] = folder / 'favicon-32x32.png'
+    return files
+
+
+def stage_installer_branding(destination: Path) -> list[Path]:
+    destination.mkdir(parents=True, exist_ok=True)
+    staged: list[Path] = []
+    for name, source in pyweber_branding_files().items():
+        if source.is_file():
+            target = destination / name
+            shutil.copy2(source, target)
+            staged.append(target)
+    return staged
 
 
 def build_windows_installer(
@@ -550,6 +734,7 @@ def build_windows_installer(
     icon: Path | None = None,
     app_version: str = '1.0.0',
     publisher: str | None = None,
+    app_shell_rev: str = '',
 ) -> Path:
     if sys.platform != 'win32':
         raise RuntimeError('O instalador de um ficheiro é gerado no Windows.')
@@ -561,7 +746,9 @@ def build_windows_installer(
         app_name,
         app_version=app_version,
         publisher=publisher,
+        app_shell_rev=app_shell_rev,
     )
+    branding = stage_installer_branding(work_dir)
     setup_name = f'{app_name}-Setup'
     command = [
         sys.executable,
@@ -583,7 +770,14 @@ def build_windows_installer(
         str(work_dir),
         str(script),
     ]
-    if icon is not None and icon.is_file():
-        command.extend(['--icon', str(icon)])
+    for asset in branding:
+        command.extend(['--add-data', f'{asset}{os.pathsep}.'])
+    setup_icon = icon if icon is not None and icon.is_file() else None
+    if setup_icon is None:
+        fallback = work_dir / 'pyweber.ico'
+        if fallback.is_file():
+            setup_icon = fallback
+    if setup_icon is not None:
+        command.extend(['--icon', str(setup_icon)])
     subprocess.check_call(command)
     return dist_dir / f'{setup_name}.exe'

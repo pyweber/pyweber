@@ -147,15 +147,9 @@ def assert_remote_ownership(
 
 
 def load_desktop_config(root: Path | None = None) -> dict:
-    base = root or resource_root()
-    path = base / 'desktop.json'
-    if not path.is_file():
-        return {}
-    try:
-        data = json.loads(path.read_text(encoding='utf-8'))
-    except (OSError, json.JSONDecodeError):
-        return {}
-    return data if isinstance(data, dict) else {}
+    from pyweber.packaging.desktop_cfg import read_desktop_config
+
+    return read_desktop_config(root or resource_root())
 
 
 def ensure_local_secret(app_name: str) -> str:
@@ -401,6 +395,9 @@ def open_window(
     min_height: int | None = None,
     nav_chrome: str | None = None,
     persist_session: bool = False,
+    version: str | None = None,
+    update_url: str | None = None,
+    shell_rev: str | None = None,
 ) -> None:
     try:
         import webview
@@ -438,6 +435,7 @@ def open_window(
     }
     window = webview.create_window(**window_kwargs)
     attach_desktop_bridge(window, home_url=url, nav_chrome=chrome, api=api)
+    _wire_update_check(window, version=version, update_url=update_url, shell_rev=shell_rev)
 
     def _enforce_size():
         # WebView2/WinForms can ignore the initial height under DPI scaling.
@@ -479,6 +477,40 @@ def open_window(
                 continue
         else:
             webview.start()
+
+
+def _wire_update_check(
+    window,
+    *,
+    version: str | None,
+    update_url: str | None,
+    shell_rev: str | None = None,
+) -> None:
+    """Notify when a newer desktop *shell* is published (opt-in ``update_url``)."""
+    current = str(version or '').strip()
+    current_shell = str(shell_rev or '').strip()
+    endpoint = str(update_url or '').strip()
+    if not endpoint or not (current or current_shell):
+        return
+
+    def _on_loaded():
+        def _check():
+            from pyweber.packaging.updates import fetch_update_info, update_available, update_banner_script
+
+            info = fetch_update_info(endpoint)
+            if not info or not update_available(info, current_version=current, current_shell=current_shell):
+                return
+            try:
+                window.evaluate_js(update_banner_script(info))
+            except Exception:
+                pass
+
+        threading.Thread(target=_check, daemon=True).start()
+
+    try:
+        window.events.loaded += _on_loaded
+    except Exception:
+        pass
 
 
 def resolve_icon(settings: dict, root: Path) -> str | None:
@@ -545,6 +577,9 @@ def launch(settings: dict | None = None, *, use_window: bool | None = None) -> N
                 min_height=loaded.get('min_height'),
                 nav_chrome=loaded.get('nav_chrome'),
                 persist_session=_as_bool(loaded.get('persist_session'), False),
+                version=str(loaded.get('version') or ''),
+                update_url=str(loaded.get('update_url') or ''),
+                shell_rev=str(loaded.get('shell_rev') or ''),
             )
         else:
             open_browser(url)

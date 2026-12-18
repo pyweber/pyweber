@@ -2,11 +2,26 @@ from pyweber.core.template import Template
 from pyweber.utils.loads import StaticTemplates
 from pyweber.utils.exceptions import InvalidTemplateError
 
+def _with_configured_lang(template: Template) -> Template:
+    from pyweber.utils.language import configured_document_lang
+
+    lang = configured_document_lang()
+    if lang and template.root is not None:
+        template.root.set_attr('lang', lang)
+    return template
+
+
 class ErrorPages:
     def __init__(self):
-        self.page_not_found = Template(template=StaticTemplates.PAGE_NOT_FOUND(), status_code=404)
-        self.page_server_error = Template(template=StaticTemplates.PAGE_SERVER_ERROR(), status_code=500)
-        self.page_unauthorized = Template(template=StaticTemplates.PAGE_UNAUTHORIZED(), status_code=401)
+        self.page_not_found = _with_configured_lang(
+            Template(template=StaticTemplates.PAGE_NOT_FOUND(), status_code=404)
+        )
+        self.page_server_error = _with_configured_lang(
+            Template(template=StaticTemplates.PAGE_SERVER_ERROR(), status_code=500)
+        )
+        self.page_unauthorized = _with_configured_lang(
+            Template(template=StaticTemplates.PAGE_UNAUTHORIZED(), status_code=401)
+        )
         
     @property
     def page_not_found(self) -> Template: return self.__page_not_found

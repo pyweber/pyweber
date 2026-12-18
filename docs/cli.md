@@ -231,6 +231,7 @@ name = "My PyWeber App"
 description = "A PyWeber application"
 keywords = ["pyweber", "web", "python"]
 icon = "src/assets/favicon.ico"
+# lang = "pt"   # <html lang> for spellcheck when the template omits it (not UI translation)
 
 [server]
 host = "localhost"
@@ -265,6 +266,8 @@ verify_remote = false
 nav_chrome = "shortcuts"
 persist_session = false
 version = "1.0.0"
+# update_url = "https://app.exemplo.com/.well-known/pyweber-app.json"
+
 publisher = "A Sua Empresa"
 icon = "src/assets/favicon.ico"
 include = ["templates", "src", ".pyweber"]

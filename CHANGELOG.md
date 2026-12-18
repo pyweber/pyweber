@@ -1,5 +1,15 @@
 # PyWeber Changelog
 
+## [1.9.8] - 2026-12-18
+
+### Added
+
+- **Document language** — `[app].lang` / `PYWEBER_LANG` sets `<html lang>` when the template omits it, so input/textarea spellcheck follows the app language. Translation stays in the application. Inputs/textareas also accept `lang` and `spellcheck`.
+- **Desktop shell update notice (opt-in)** — `[build].update_url` points at JSON `{version, shell_rev, download_url, notes}`. The window compares `shell_rev` (window structure) so chrome can change while the app version stays `1.0.0`. Banner opens the new installer; it does not update remote/web content.
+- **Sealed desktop config** — packaged apps ship `desktop.pwb` (HMAC-sealed, not human-editable JSON). Tampering fails startup. Legacy `desktop.json` is still read for older builds.
+- **Installer update/reinstall UI** — Setup detects an existing install and shows **Atualizar** or **Reinstalar**, with from/to versions, instead of a first-install screen.
+- **Installer branding** — the Setup window uses the Pyweber icon and header mark instead of the default Tkinter feather.
+
 ## [1.9.7] - 2026-12-17
 
 ### Fixed
@@ -36,13 +46,13 @@
 ### Added
 
 - **Remote URL ownership checks** — remote desktop builds require `[build].allowed_hosts`, a live `/.well-known/pyweber-desktop.json` proof, or an explicit `--allow-foreign-url`.
-- **Configurable window size** — `[build].width` / `height` / `min_width` / `min_height` are written into `desktop.json`.
+- **Configurable window size** — `[build].width` / `height` / `min_width` / `min_height` are written into the packaged desktop config.
 - **Windows installer / uninstaller** — `pyweber build --installer` writes a per-user Setup with progress UI, Start Menu + desktop shortcuts, Apps & features registration, and `--desinstalar` uninstall (also from Settings → Apps).
 
 ### Fixed
 
 - **Desktop window height** — opening size is clamped to the screen work area and re-applied after show, so Windows DPI/WebView2 cannot ignore the height limit.
-- **Remote builds no longer ship local project modules** — `pyweber build --url` packages a thin window shell (icon + `desktop.json` + launcher), not the Python app from the current folder.
+- **Remote builds no longer ship local project modules** — `pyweber build --url` packages a thin window shell (icon + sealed desktop config + launcher), not the Python app from the current folder.
 
 ## [1.9.2] - 2026-12-14
 
