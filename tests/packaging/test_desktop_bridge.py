@@ -54,6 +54,9 @@ def test_append_token_and_injection_modes():
     assert 'pyweber-nav-chrome-host' in icons
     assert 'data-act="reload"' in bar
     assert 'data-act="reload"' in icons
+    assert 'setNavBusy' in bar
+    assert 'class="dots"' in icons
+    assert 'A carregar' in bar
     assert 'Mostrar navegação' in bar
     assert 'scheduleAutoHide' in icons
     assert 'is-collapsed' in bar

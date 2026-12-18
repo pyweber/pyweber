@@ -163,20 +163,27 @@ def injection_script(nav_chrome: str, home_url: str) -> str:
   document.addEventListener('keydown', function (event) {{
     var meta = event.metaKey || event.ctrlKey;
     if (event.altKey && event.key === 'ArrowLeft') {{
-      event.preventDefault(); history.back();
+      event.preventDefault(); startNav(function () {{ history.back(); }});
     }} else if (event.altKey && event.key === 'ArrowRight') {{
-      event.preventDefault(); history.forward();
+      event.preventDefault(); startNav(function () {{ history.forward(); }});
     }} else if (meta && event.key === '[') {{
-      event.preventDefault(); history.back();
+      event.preventDefault(); startNav(function () {{ history.back(); }});
     }} else if (meta && event.key === ']') {{
-      event.preventDefault(); history.forward();
+      event.preventDefault(); startNav(function () {{ history.forward(); }});
     }}
   }}, true);
 
   document.addEventListener('mouseup', function (event) {{
-    if (event.button === 3) {{ event.preventDefault(); history.back(); }}
-    if (event.button === 4) {{ event.preventDefault(); history.forward(); }}
+    if (event.button === 3) {{ event.preventDefault(); startNav(function () {{ history.back(); }}); }}
+    if (event.button === 4) {{ event.preventDefault(); startNav(function () {{ history.forward(); }}); }}
   }}, true);
+
+  window.addEventListener('beforeunload', function () {{
+    if (MODE !== 'shortcuts') setNavBusy(true);
+  }});
+  window.addEventListener('pageshow', function () {{
+    if (MODE !== 'shortcuts') setNavBusy(false);
+  }});
 
   document.addEventListener('click', function (event) {{
     var node = event.target;
@@ -227,8 +234,26 @@ def injection_script(nav_chrome: str, home_url: str) -> str:
     }}
     button:hover {{ background: rgba(15, 23, 42, 0.08); }}
     button:disabled {{ opacity: 0.35; cursor: default; }}
+    button.is-busy, button.is-busy:disabled {{ opacity: 1; cursor: progress; }}
     svg {{ width: 16px; height: 16px; stroke: currentColor; fill: none;
       stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }}
+    .dots {{
+      display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+      width: 16px; height: 16px;
+    }}
+    .dots span {{
+      width: 3px; height: 3px; border-radius: 50%; background: currentColor;
+      animation: pw-dot 0.9s ease-in-out infinite;
+    }}
+    .dots span:nth-child(2) {{ animation-delay: 0.15s; }}
+    .dots span:nth-child(3) {{ animation-delay: 0.3s; }}
+    @keyframes pw-dot {{
+      0%, 80%, 100% {{ opacity: 0.28; transform: translateY(0); }}
+      40% {{ opacity: 1; transform: translateY(-2px); }}
+    }}
+    @media (prefers-reduced-motion: reduce) {{
+      .dots span {{ animation: none; opacity: 0.7; }}
+    }}
     .surface {{
       background: rgba(248, 250, 252, 0.94); color: #0f172a;
       border: 1px solid rgba(15, 23, 42, 0.1);
@@ -298,9 +323,50 @@ def injection_script(nav_chrome: str, home_url: str) -> str:
   var I_FWD = icon('<path d="M9 18l6-6-6-6"/>');
   var I_HOME = icon('<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>');
   var I_RELOAD = icon('<path d="M21 12a9 9 0 1 1-3.2-6.9"/><polyline points="21 3 21 9 15 9"/>');
+  var I_DOTS = '<span class="dots" aria-hidden="true"><span></span><span></span><span></span></span>';
   var I_CHEV_DOWN = icon('<path d="M6 9l6 6 6-6"/>');
   var I_CHEV_UP = icon('<path d="M6 15l6-6 6 6"/>');
   var I_MENU = icon('<path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h10"/>');
+  var busy = false;
+  var busyTimer = null;
+
+  function reloadButton() {{
+    return root.querySelector('button[data-act="reload"]');
+  }}
+
+  function setNavBusy(on) {{
+    busy = !!on;
+    if (!root) return;
+    var btn = reloadButton();
+    if (btn) {{
+      btn.classList.toggle('is-busy', busy);
+      btn.disabled = busy;
+      btn.title = busy ? 'A carregar' : 'Recarregar';
+      btn.setAttribute('aria-label', busy ? 'A carregar' : 'Recarregar');
+      btn.setAttribute('aria-busy', busy ? 'true' : 'false');
+      btn.innerHTML = busy ? I_DOTS : I_RELOAD;
+    }}
+    var others = root.querySelectorAll('button[data-act="back"], button[data-act="forward"], button[data-act="home"]');
+    for (var i = 0; i < others.length; i++) others[i].disabled = busy;
+    clearTimeout(busyTimer);
+    if (busy) {{
+      clearTimeout(hideTimer);
+      if (MODE === 'icons' && collapsed) setCollapsed(false, false);
+      busyTimer = setTimeout(function () {{ setNavBusy(false); }}, 12000);
+    }} else if (MODE === 'icons' && !collapsed) {{
+      scheduleAutoHide();
+    }}
+  }}
+
+  function startNav(fn) {{
+    if (busy) return;
+    if (MODE !== 'shortcuts') setNavBusy(true);
+    try {{
+      fn();
+    }} catch (e) {{
+      setNavBusy(false);
+    }}
+  }}
 
   function doReload() {{
     if (window.pywebview && window.pywebview.api && window.pywebview.api.reload) {{
@@ -338,7 +404,7 @@ def injection_script(nav_chrome: str, home_url: str) -> str:
   }}
 
   function scheduleAutoHide() {{
-    if (MODE !== 'icons' || collapsed) return;
+    if (MODE !== 'icons' || collapsed || busy) return;
     clearTimeout(hideTimer);
     hideTimer = setTimeout(function () {{
       setCollapsed(true, false);
@@ -350,7 +416,7 @@ def injection_script(nav_chrome: str, home_url: str) -> str:
       '<button type="button" data-act="back" title="Voltar">' + I_BACK + '</button>' +
       '<button type="button" data-act="forward" title="Avançar">' + I_FWD + '</button>' +
       '<button type="button" data-act="home" title="Início">' + I_HOME + '</button>' +
-      '<button type="button" data-act="reload" title="Recarregar">' + I_RELOAD + '</button>';
+      '<button type="button" data-act="reload" title="Recarregar" aria-label="Recarregar">' + I_RELOAD + '</button>';
   }}
 
   function mount() {{
@@ -391,10 +457,10 @@ def injection_script(nav_chrome: str, home_url: str) -> str:
       var btn = event.target.closest('button');
       if (!btn || btn === tab) return;
       var act = btn.getAttribute('data-act');
-      if (act === 'back') history.back();
-      else if (act === 'forward') history.forward();
-      else if (act === 'home') goHome();
-      else if (act === 'reload') doReload();
+      if (act === 'back') startNav(function () {{ history.back(); }});
+      else if (act === 'forward') startNav(function () {{ history.forward(); }});
+      else if (act === 'home') startNav(goHome);
+      else if (act === 'reload') startNav(doReload);
       else if (act === 'collapse') setCollapsed(true, true);
     }});
 

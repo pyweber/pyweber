@@ -2,6 +2,10 @@
 
 ## [1.9.8] - 2026-12-18
 
+### Changed
+
+- **Desktop nav chrome loading** — reload / back / forward / home (and page changes) swap the reload icon for a three-dot loader until the next page is ready, so the click is visible before the route changes.
+
 ### Added
 
 - **Document language** — `[app].lang` / `PYWEBER_LANG` sets `<html lang>` when the template omits it, so input/textarea spellcheck follows the app language. Translation stays in the application. Inputs/textareas also accept `lang` and `spellcheck`.

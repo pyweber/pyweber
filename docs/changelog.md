@@ -8,6 +8,10 @@ Feature pages also use **Added in X.Y** tips — see [Doc conventions](guides/do
 
 ## 1.9.8 — 2026-12-18
 
+### Changed
+
+- Desktop nav chrome shows a three-dot loader on the reload button while a navigation is in progress.
+
 ### New
 
 - `[app].lang` for spellcheck language (not translation).

@@ -87,13 +87,16 @@ onefile = false
 
 ### Navigation chrome (`nav_chrome`)
 
+!!! tip "Changed in 1.9.8"
+    While a navigation is in flight, the reload control becomes a three-dot loader.
+
 | Value | Behaviour |
 | --- | --- |
 | `shortcuts` (default) | Only `Alt+←/→` (macOS `⌘[` / `⌘]` ) and mouse back/forward buttons |
 | `icons` | Floating icon cluster (back / forward / home / reload), edge-peek when collapsed |
 | `bar` | Thin top bar, collapsible to a handle |
 
-Set in `[build].nav_chrome` or on the CLI (`pyweber build --nav-chrome icons`, `pyweber desktop --nav-chrome bar`). The CLI flag overrides the config for that run. Shortcuts always work in every mode. Chrome is injected in a Shadow DOM so it does not fight the app CSS.
+Set in `[build].nav_chrome` or on the CLI (`pyweber build --nav-chrome icons`, `pyweber desktop --nav-chrome bar`). The CLI flag overrides the config for that run. Shortcuts always work in every mode. Chrome is injected in a Shadow DOM so it does not fight the app CSS. While a navigation is in flight (reload, back, forward, home, or a page change), the reload control becomes a three-dot loader so the click is acknowledged before the next route paints.
 
 ### Session persistence
 
